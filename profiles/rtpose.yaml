@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Wireless System Research Group, McMaster University
+
+name: rtpose
+
+# RT-Pose input coordinates are [range_forward, lateral_left, up].
+# SMPL model coordinates are [subject_left, up, forward].
+dataset:
+  loader: rtpose_json
+  # Labeled RT-Pose skeleton samples are 10 Hz. Their camera frame keys advance
+  # by three, but those keys identify samples rather than expressing seconds.
+  frame_rate: 10.0
+  subject_groups:
+    subject_01: ["0", "10"]
+    subject_02: ["97", "100"]
+    subject_03: ["176"]
+    subject_04: ["186"]
+
+fit_defaults:
+  # RT-Pose is a smaller 15-target fit; the original budget is usually enough.
+  shape_iterations: 300
+  pose_iterations: 250
+  pose_weights:
+    # Keep decoded poses near VPoser's learned distribution when sparse source
+    # landmarks become anatomically inconsistent.
+    latent: 0.0001
+
+# RT-Pose coordinates may be noisy or mislabeled, so analyze the initial fit
+# and run the tracker-oriented anatomical L/R counterfactual.
+pose_analysis:
+  enabled: true
+  side_swap_detection: true
+  camera_horizontal_axis: 0
+  side_profile_max_shoulder_projection_ratio: 0.5
+  side_profile_bbox_width_ratio: 1.0
+  side_swap_vposer_energy_margin: 3.0
+
+# Shared positional-fitter policy; no RT-Pose-specific code consumes it.
+robust_fitting:
+  isolated_target_weight: 0.15
+  max_downweighted_run: 2
+  temporal_gap_factor: 2.0
+
+joint_names:
+  # Zero-based source joint indices in each RT-Pose annotation.
+  0: Pelvis
+  1: Right_Hip
+  2: Right_Knee
+  3: Right_Ankle
+  4: Left_Hip
+  5: Left_Knee
+  6: Left_Ankle
+  7: Thorax
+  8: Head
+  9: Left_Shoulder
+  10: Left_Elbow
+  11: Left_Wrist
+  12: Right_Shoulder
+  13: Right_Elbow
+  14: Right_Wrist
+
+coordinate_transform:
+  # Output point = input[axes] * signs.
+  # This maps [range_forward, lateral_left, up] -> [lateral_left, up, range_forward].
+  axes: [1, 2, 0]
+  signs: [1, 1, 1]
+
+source_edges:
+  # Source-skeleton connectivity used for frame diagnosis.
+  #
+  # RT-Pose source tree:
+  # Pelvis
+  # |-- Right_Hip -- Right_Knee -- Right_Ankle
+  # |-- Left_Hip  -- Left_Knee  -- Left_Ankle
+  # `-- Thorax
+  #     |-- Head
+  #     |-- Left_Shoulder  -- Left_Elbow  -- Left_Wrist
+  #     `-- Right_Shoulder -- Right_Elbow -- Right_Wrist
+  - [pelvis_to_right_hip, Pelvis, Right_Hip]
+  - [right_thigh, Right_Hip, Right_Knee]
+  - [right_shin, Right_Knee, Right_Ankle]
+  - [pelvis_to_left_hip, Pelvis, Left_Hip]
+  - [left_thigh, Left_Hip, Left_Knee]
+  - [left_shin, Left_Knee, Left_Ankle]
+  - [spine, Pelvis, Thorax]
+  - [neck_head, Thorax, Head]
+  - [left_clavicle, Thorax, Left_Shoulder]
+  - [left_upper_arm, Left_Shoulder, Left_Elbow]
+  - [left_forearm, Left_Elbow, Left_Wrist]
+  - [right_clavicle, Thorax, Right_Shoulder]
+  - [right_upper_arm, Right_Shoulder, Right_Elbow]
+  - [right_forearm, Right_Elbow, Right_Wrist]
+
+shape_limb_edges:
+  # Limb lengths used to fit subject-level SMPL betas.
+  # Edge endpoints must reference target names, not raw source-only joints.
+  - [pelvis_to_right_hip, Pelvis, Right_Hip]
+  - [right_thigh, Right_Hip, Right_Knee]
+  - [right_shin, Right_Knee, Right_Ankle]
+  - [pelvis_to_left_hip, Pelvis, Left_Hip]
+  - [left_thigh, Left_Hip, Left_Knee]
+  - [left_shin, Left_Knee, Left_Ankle]
+  - [spine, Pelvis, Thorax]
+  - [left_clavicle, Thorax, Left_Shoulder]
+  - [left_upper_arm, Left_Shoulder, Left_Elbow]
+  - [left_forearm, Left_Elbow, Left_Wrist]
+  - [right_clavicle, Thorax, Right_Shoulder]
+  - [right_upper_arm, Right_Shoulder, Right_Elbow]
+  - [right_forearm, Right_Elbow, Right_Wrist]
+
+shape_frame_selection:
+  # Rank candidate frames by closeness to a neutral standing pose and fit shape
+  # from the best-scoring subset. Limb lengths are still summarized by medians.
+  mode: neutral_pose
+  max_frames: 80
+  angle_terms:
+    # Joint angle is measured at the middle joint. A straight limb is 180 deg.
+    - {name: right_knee_straight, joints: [Right_Hip, Right_Knee, Right_Ankle], degrees: 180, weight: 1.0}
+    - {name: left_knee_straight, joints: [Left_Hip, Left_Knee, Left_Ankle], degrees: 180, weight: 1.0}
+    - {name: right_elbow_straight, joints: [Right_Shoulder, Right_Elbow, Right_Wrist], degrees: 180, weight: 0.7}
+    - {name: left_elbow_straight, joints: [Left_Shoulder, Left_Elbow, Left_Wrist], degrees: 180, weight: 0.7}
+    - {name: torso_head_straight, joints: [Pelvis, Thorax, Head], degrees: 180, weight: 0.5}
+
+symmetric_limb_pairs:
+  - [pelvis_to_left_hip, pelvis_to_right_hip]
+  - [left_thigh, right_thigh]
+  - [left_shin, right_shin]
+  - [left_clavicle, right_clavicle]
+  - [left_upper_arm, right_upper_arm]
+  - [left_forearm, right_forearm]
+
+targets:
+  # Each target maps one source landmark to one SMPL landmark.
+  # RT-Pose Pelvis is supervised against the SMPL hip midpoint.
+  # RT-Pose Head is closer to the top of the head, so it maps to mesh vertex 411.
+  - name: Pelvis
+    source: {kind: joint, joint: Pelvis}
+    smpl: {kind: midpoint, joints: [left_hip, right_hip]}
+  - name: Right_Hip
+    source: {kind: joint, joint: Right_Hip}
+    smpl: {kind: joint, joint: Right_Hip}
+  - name: Right_Knee
+    source: {kind: joint, joint: Right_Knee}
+    smpl: {kind: joint, joint: Right_Knee}
+  - name: Right_Ankle
+    source: {kind: joint, joint: Right_Ankle}
+    smpl: {kind: joint, joint: Right_Ankle}
+  - name: Left_Hip
+    source: {kind: joint, joint: Left_Hip}
+    smpl: {kind: joint, joint: Left_Hip}
+  - name: Left_Knee
+    source: {kind: joint, joint: Left_Knee}
+    smpl: {kind: joint, joint: Left_Knee}
+  - name: Left_Ankle
+    source: {kind: joint, joint: Left_Ankle}
+    smpl: {kind: joint, joint: Left_Ankle}
+  - name: Thorax
+    source: {kind: joint, joint: Thorax}
+    smpl: {kind: joint, joint: Thorax}
+  - name: Head
+    source: {kind: joint, joint: Head}
+    smpl: {kind: mesh_vertex, vertex: 411}
+  - name: Left_Shoulder
+    source: {kind: joint, joint: Left_Shoulder}
+    smpl: {kind: joint, joint: Left_Shoulder}
+  - name: Left_Elbow
+    source: {kind: joint, joint: Left_Elbow}
+    smpl: {kind: joint, joint: Left_Elbow}
+  - name: Left_Wrist
+    source: {kind: joint, joint: Left_Wrist}
+    smpl: {kind: joint, joint: Left_Wrist}
+  - name: Right_Shoulder
+    source: {kind: joint, joint: Right_Shoulder}
+    smpl: {kind: joint, joint: Right_Shoulder}
+  - name: Right_Elbow
+    source: {kind: joint, joint: Right_Elbow}
+    smpl: {kind: joint, joint: Right_Elbow}
+  - name: Right_Wrist
+    source: {kind: joint, joint: Right_Wrist}
+    smpl: {kind: joint, joint: Right_Wrist}
+
+root_initialization:
+  # Generic frame convention:
+  # up = second - first from "up"
+  # left_dir = sum(left - right) over left_pairs
+  # facing = -cross(up, left_dir)
+  pelvis: Pelvis
+  up: [Pelvis, Thorax]
+  left_pairs:
+    - [Right_Hip, Left_Hip]
+    - [Right_Shoulder, Left_Shoulder]
+
+keypoint_weights:
+  # Relative sparse-target loss weights in pose fitting.
+  Pelvis: 2.0
+  Right_Hip: 1.2
+  Right_Knee: 1.2
+  Right_Ankle: 1.0
+  Left_Hip: 1.2
+  Left_Knee: 1.2
+  Left_Ankle: 1.0
+  Thorax: 1.6
+  Head: 0.35
+  Left_Shoulder: 1.2
+  Left_Elbow: 1.0
+  Left_Wrist: 0.65
+  Right_Shoulder: 1.2
+  Right_Elbow: 1.0
+  Right_Wrist: 0.65
+
+bad_frame_limb_bounds:
+  # These bounds diagnose all outliers and drive generic short-run target
+  # weighting. Persistent runs remain unmodified; every frame is still fitted.
+  default: [0.55, 1.8181818181818181]
+  exclude: [neck_head]
+  limbs:
+    left_upper_arm: [0.76, 1.35]
+    right_upper_arm: [0.76, 1.35]
+    left_forearm: [0.75, 1.35]
+    right_forearm: [0.75, 1.35]
+    left_clavicle: [0.70, 1.60]
+    right_clavicle: [0.70, 1.60]
+
+fixed_smpl_joints:
+  # These rotations are not observable from RT-Pose sparse keypoints, so pose
+  # fitting regularizes them toward identity/N-pose.
+  - left_foot
+  - right_foot
+  - neck
+  - head
+  - left_wrist
+  - right_wrist

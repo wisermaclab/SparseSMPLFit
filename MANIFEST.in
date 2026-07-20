@@ -1,0 +1,39 @@
+include README.md
+include HOWTO_NEW_DATASET.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+include LICENSE
+include RELEASING.md
+include SECURITY.md
+include THIRD_PARTY_ASSETS.md
+include MANIFEST.in
+include pyproject.toml
+
+recursive-include profiles *.yaml
+recursive-include scripts *.py
+recursive-include sparse2smpl *.py *.yaml py.typed
+recursive-include tests *.py
+recursive-include tools *.py *.ipynb
+
+prune .venv
+prune build
+prune data
+prune dist
+prune models
+prune renders
+prune sample-data
+prune outputs_cmu
+prune outputs_full_seq
+prune outputs_full_seq_tuned
+prune outputs_full_seq_v2
+prune outputs_full_seq_validated
+prune outputs_full_seq_validated_subject_02
+prune outputs_full_seq_validated_subject_04
+prune outputs_full_seq_validated_subject_04_prior_filtered
+prune outputs_rtpose_seq0_profile
+prune outputs_rtpose_seq0_profile_full
+prune outputs_rtpose_seq0_profile_full_smoke
+prune subject_shapes
+
+global-exclude __pycache__ *.py[cod] .DS_Store
+global-exclude *.avi *.ckpt *.gif *.jpg *.jpeg *.mov *.mp4 *.npy *.npz *.pickle *.pkl *.png *.pt *.pth *.webm

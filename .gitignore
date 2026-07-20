@@ -1,0 +1,59 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Packaging outputs
+build/
+dist/
+*.egg-info/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+
+# Restricted or locally downloaded research assets
+data/
+models/
+
+# Generated fitting artifacts and media
+outputs*/
+renders/
+subject_shapes/
+*.npz
+*.npy
+*.pkl
+*.pickle
+*.pt
+*.pth
+*.ckpt
+*.avi
+*.mp4
+*.gif
+*.jpg
+*.jpeg
+*.mov
+*.png
+*.webm
+
+# Dataset samples are not distributed with the repository.
+sample-data/
+
+# Notebook state
+.ipynb_checkpoints/

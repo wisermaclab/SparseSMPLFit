@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Wireless System Research Group, McMaster University
+
+version: 1
+name: cmu_asf_amc_base_smpl
+
+# The public CLI dispatches from this profile metadata; it does not infer a
+# dataset or source format from a command name.
+source:
+  dataset: CMU
+  pipeline: acclaim_asf_amc
+  skeleton_format: asf
+  motion_format: amc
+  sync_metadata_format: c3d
+
+# AMC provides authoritative local joint rotations, so neither positional pose
+# analysis nor a tracker-oriented anatomical L/R counterfactual applies.
+pose_analysis:
+  enabled: false
+  side_swap_detection: false
+
+# Fixed, uncalibrated display preference for side-by-side source-video review.
+# These values reproduce the useful framing of the CMU example AVI but do not
+# assert that the mocap world origin is the physical camera optical centre.
+visualization:
+  reference_camera:
+    frame: model_world
+    calibrated: false
+    position: [2.11, 1.33, 4.44]
+    target: [0.0, 0.0, 0.0]
+    up: [0.0, 1.0, 0.0]
+    focal_px: 264.0
+    reference_size: [320, 240]
+
+# Output point = input[axes] * signs. CMU ASF coordinates already use native
+# SMPL [subject_left, up, forward] coordinates, so retargeting stays in model
+# space. The NPZ serializer performs the separate model-to-AMASS conversion.
+coordinate_transform:
+  axes: [0, 1, 2]
+  signs: [1, 1, 1]
+
+# When a synchronized C3D is supplied during conversion, optionally refine the
+# ASF-initialized shape against labeled SMPL surface markers. The attachment
+# table is loaded from a separately licensed MoSh++ installation; it is not
+# copied into this GPL repository. If unavailable, conversion reports the skip
+# and retains the ASF shape. CMU C3D points are [range, lateral-left, up], unlike
+# the already-SMPL-aligned ASF/AMC coordinates above.
+marker_shape_refinement:
+  enabled: true
+  layout_provider: moshpp
+  missing_layout: skip
+  coordinate_transform:
+    axes: [1, 2, 0]
+    signs: [1, 1, 1]
+  max_frames: 24
+  iterations: 100
+  min_markers: 12
+  marker_weight: 10.0
+  asf_weight: 1.0
+  beta_anchor_weight: 0.1
+  translation_l2: 10.0
+
+# CMU's database notes specify that stored lengths/root translations are inches
+# after multiplication by the ASF :units length value. The parser therefore
+# converts with 0.0254 / :units.length instead of hard-coding subject 105's 0.45.
+length_scale: cmu_inches
+frame_rate: 120.0
+
+# AMC rotations are authoritative. Entries with several source joints compose
+# them in hierarchy order. CMU's two articulated upper-neck/head segments are
+# composed into SMPL's single head joint; lowerneck drives SMPL neck.
+joint_mappings:
+  - {smpl: pelvis, sources: [root]}
+  - {smpl: left_hip, sources: [lfemur]}
+  - {smpl: right_hip, sources: [rfemur]}
+  - {smpl: spine1, sources: [lowerback]}
+  - {smpl: left_knee, sources: [ltibia]}
+  - {smpl: right_knee, sources: [rtibia]}
+  - {smpl: spine2, sources: [upperback]}
+  - {smpl: left_ankle, sources: [lfoot]}
+  - {smpl: right_ankle, sources: [rfoot]}
+  # spine3 has neck and both collars as children; neck is the reviewed axial
+  # segment used to resolve its source/target rest-bone alignment.
+  - {smpl: spine3, sources: [thorax], rest_child: neck}
+  - {smpl: left_foot, sources: [ltoes]}
+  - {smpl: right_foot, sources: [rtoes]}
+  - {smpl: neck, sources: [lowerneck]}
+  - {smpl: left_collar, sources: [lclavicle]}
+  - {smpl: right_collar, sources: [rclavicle]}
+  - {smpl: head, sources: [upperneck, head]}
+  - {smpl: left_shoulder, sources: [lhumerus]}
+  - {smpl: right_shoulder, sources: [rhumerus]}
+  - {smpl: left_elbow, sources: [lradius]}
+  - {smpl: right_elbow, sources: [rradius]}
+  - {smpl: left_wrist, sources: [lwrist]}
+  - {smpl: right_wrist, sources: [rwrist]}
+  - {smpl: left_hand, sources: [lhand]}
+  - {smpl: right_hand, sources: [rhand]}
+
+# Base SMPL has rigid terminal hands rather than SMPL-H finger articulation.
+# CMU wrist/hand channels therefore default to the model-native zero/rest pose;
+# copy the profile and remove entries here to opt into those source rotations.
+fixed_smpl_joints:
+  - left_wrist
+  - right_wrist
+  - left_hand
+  - right_hand
+
+# CMU's hip anchors and SMPL's regressed hip centres are not interchangeable:
+# subject 105's ASF anchors are substantially wider.  Rather than shrinking all
+# leg motion by that mismatch, preserve the root-local left/right spans of the
+# source knee, ankle, and foot joints.  Each corrected segment keeps its exact
+# shaped-SMPL length and its source-derived sagittal-plane direction.  The
+# source/target hip-width ratio is still recorded as a diagnostic metric.
+lateral_motion_scales:
+  - name: legs
+    axis: x
+    mode: preserve_bilateral_spans
+    source_anchors: [lhipjoint, rhipjoint]
+    smpl_anchors: [left_hip, right_hip]
+    smpl_joints:
+      - left_hip
+      - right_hip
+      - left_knee
+      - right_knee
+      - left_ankle
+      - right_ankle
+
+# Reviewed physical-length correspondences used only for subject betas. The
+# direct pose retargeter does not depend on these fitting terms or on VPoser.
+shape_limb_edges:
+  - {name: left_pelvis_width, smpl: [pelvis, left_hip], source_bones: [lhipjoint]}
+  - {name: right_pelvis_width, smpl: [pelvis, right_hip], source_bones: [rhipjoint]}
+  - {name: left_thigh, smpl: [left_hip, left_knee], source_bones: [lfemur]}
+  - {name: right_thigh, smpl: [right_hip, right_knee], source_bones: [rfemur]}
+  - {name: left_shin, smpl: [left_knee, left_ankle], source_bones: [ltibia]}
+  - {name: right_shin, smpl: [right_knee, right_ankle], source_bones: [rtibia]}
+  - {name: left_foot, smpl: [left_ankle, left_foot], source_bones: [lfoot]}
+  - {name: right_foot, smpl: [right_ankle, right_foot], source_bones: [rfoot]}
+  - {name: lower_spine, smpl: [pelvis, spine1], source_bones: [lowerback]}
+  - {name: middle_spine, smpl: [spine1, spine2], source_bones: [upperback]}
+  - {name: upper_spine, smpl: [spine2, spine3], source_bones: [thorax]}
+  - {name: lower_neck, smpl: [spine3, neck], source_bones: [lowerneck]}
+  - {name: upper_neck, smpl: [neck, head], source_bones: [upperneck]}
+  - {name: left_clavicle, smpl: [spine3, left_shoulder], source_bones: [lclavicle]}
+  - {name: right_clavicle, smpl: [spine3, right_shoulder], source_bones: [rclavicle]}
+  - {name: left_upper_arm, smpl: [left_shoulder, left_elbow], source_bones: [lhumerus]}
+  - {name: right_upper_arm, smpl: [right_shoulder, right_elbow], source_bones: [rhumerus]}
+  - {name: left_forearm, smpl: [left_elbow, left_wrist], source_bones: [lradius]}
+  - {name: right_forearm, smpl: [right_elbow, right_wrist], source_bones: [rradius]}
+  - {name: left_wrist_hand, smpl: [left_wrist, left_hand], source_bones: [lwrist]}
+  - {name: right_wrist_hand, smpl: [right_wrist, right_hand], source_bones: [rwrist]}

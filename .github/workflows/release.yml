@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Wireless System Research Group, McMaster University
+
+name: Release validation
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to validate, without the v prefix"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install release tools and project
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m pip install -e ".[fit,dev]"
+      - name: Test release source
+        run: python -m pytest -ra
+      - name: Build release artifacts
+        run: python -m build
+      - name: Validate tag, license, metadata, and artifact contents
+        shell: bash
+        run: |
+          VERSION="${RELEASE_VERSION#v}"
+          python -m twine check --strict dist/*
+          python scripts/check_distribution.py dist --require-license --expected-version "$VERSION"
+      - name: Smoke-test wheel outside the checkout
+        run: |
+          python -m venv "$RUNNER_TEMP/sparse-smpl-fit-wheel"
+          "$RUNNER_TEMP/sparse-smpl-fit-wheel/bin/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/sparse-smpl-fit-wheel/bin/python" "$GITHUB_WORKSPACE/scripts/smoke_installed.py"
+          "$RUNNER_TEMP/sparse-smpl-fit-wheel/bin/sparse-smpl-fit" --help
+          "$RUNNER_TEMP/sparse-smpl-fit-wheel/bin/visualize-smpl" --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-smpl-fit-${{ env.RELEASE_VERSION }}
+          path: dist/*
+          if-no-files-found: error

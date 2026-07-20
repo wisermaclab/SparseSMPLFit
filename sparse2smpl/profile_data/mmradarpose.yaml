@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Wireless System Research Group, McMaster University
+
+name: mmradarpose
+
+# mmRadarPose/HSS input coordinates are [x, y, z].
+# This profile converts them into SMPL model coordinates [x, z, -y].
+dataset:
+  loader: npy_sequence
+  filename_regex: '^skeleton_(?P<participant>p\d+)_an(?P<angle>\d+)_ac(?P<activity>\d+)_r(?P<recording>\d+)\.npy$'
+  subject_from: participant
+  frame_rate: 15.0
+  layouts:
+    26: hss26
+
+fit_defaults:
+  # HSS has more sparse targets, mesh-vertex endpoints, and direction losses.
+  # The upper-limb fit is sensitive to pose optimization budget.
+  shape_iterations: 150
+  pose_iterations: 500
+  pose_weights:
+    latent: 0.0001
+
+# Mocap-derived joint positions still require SMPL pose fitting, but not the
+# extra noisy-tracker analysis/refit or anatomical L/R counterfactual.
+pose_analysis:
+  enabled: false
+  side_swap_detection: false
+
+# Generic robust positional fitting for isolated sensor/keypoint corruption.
+robust_fitting:
+  isolated_target_weight: 0.15
+  max_downweighted_run: 2
+  temporal_gap_factor: 2.0
+
+joint_names:
+  # Zero-based source joint indices in HSS26 order.
+  0: pelvis
+  1: right_hip
+  2: right_knee
+  3: right_ankle
+  4: right_foot
+  5: right_toe_end
+  6: left_hip
+  7: left_knee
+  8: left_ankle
+  9: left_foot
+  10: left_toe_end
+  11: spine1
+  12: spine2
+  13: right_collar
+  14: right_shoulder
+  15: right_elbow
+  16: right_wrist
+  17: right_hand_end
+  18: left_collar
+  19: left_shoulder
+  20: left_elbow
+  21: left_wrist
+  22: left_hand_end
+  23: neck
+  24: head
+  25: head_end
+
+coordinate_transform:
+  # Output point = input[axes] * signs.
+  # This maps [x, y, z] -> [x, z, -y].
+  axes: [0, 2, 1]
+  signs: [1, 1, -1]
+
+source_edges:
+  # Source-skeleton connectivity used for frame diagnosis.
+  #
+  # HSS source tree:
+  # pelvis
+  # |-- right_hip -- right_knee -- right_ankle -- right_foot -- right_toe_end
+  # |-- left_hip  -- left_knee  -- left_ankle  -- left_foot  -- left_toe_end
+  # `-- spine1 -- spine2
+  #     |-- neck -- head -- head_end
+  #     |-- right_collar -- right_shoulder -- right_elbow -- right_wrist -- right_hand_end
+  #     `-- left_collar  -- left_shoulder  -- left_elbow  -- left_wrist  -- left_hand_end
+  - [pelvis_right_hip, pelvis, right_hip]
+  - [right_thigh, right_hip, right_knee]
+  - [right_shin, right_knee, right_ankle]
+  - [right_ankle_foot, right_ankle, right_foot]
+  - [right_foot_toe, right_foot, right_toe_end]
+  - [pelvis_left_hip, pelvis, left_hip]
+  - [left_thigh, left_hip, left_knee]
+  - [left_shin, left_knee, left_ankle]
+  - [left_ankle_foot, left_ankle, left_foot]
+  - [left_foot_toe, left_foot, left_toe_end]
+  - [pelvis_spine1, pelvis, spine1]
+  - [spine1_spine2, spine1, spine2]
+  # Target-level torso connection used when HSS spine1 is source-only.
+  - [pelvis_spine2, pelvis, spine2]
+  - [spine2_neck, spine2, neck]
+  - [neck_head, neck, head]
+  - [head_head_end, head, head_end]
+  - [spine2_right_collar, spine2, right_collar]
+  - [right_collar_shoulder, right_collar, right_shoulder]
+  - [right_upper_arm, right_shoulder, right_elbow]
+  - [right_forearm, right_elbow, right_wrist]
+  - [right_wrist_hand, right_wrist, right_hand_end]
+  - [spine2_left_collar, spine2, left_collar]
+  - [left_collar_shoulder, left_collar, left_shoulder]
+  - [left_upper_arm, left_shoulder, left_elbow]
+  - [left_forearm, left_elbow, left_wrist]
+  - [left_wrist_hand, left_wrist, left_hand_end]
+
+shape_limb_edges:
+  # Limb lengths used to fit subject-level SMPL betas.
+  # Edge endpoints must reference target names, so source-only toe joints are
+  # omitted here.
+  # HSS internal spine markers do not correspond one-to-one to SMPL spine1/2.
+  # Use the direct pelvis -> HSS spine2 distance as the lower-torso cue
+  # against SMPL pelvis -> spine3, then spine2 -> neck for upper torso.
+  - [pelvis_right_hip, pelvis, right_hip]
+  - [right_thigh, right_hip, right_knee]
+  - [right_shin, right_knee, right_ankle]
+  - [right_ankle_foot, right_ankle, right_foot]
+  - [pelvis_left_hip, pelvis, left_hip]
+  - [left_thigh, left_hip, left_knee]
+  - [left_shin, left_knee, left_ankle]
+  - [left_ankle_foot, left_ankle, left_foot]
+  - [pelvis_spine2, pelvis, spine2]
+  - [spine2_neck, spine2, neck]
+  - [neck_head, neck, head]
+  - [head_head_end, head, head_end]
+  - [spine2_right_collar, spine2, right_collar]
+  - [right_collar_shoulder, right_collar, right_shoulder]
+  - [right_upper_arm, right_shoulder, right_elbow]
+  - [right_forearm, right_elbow, right_wrist]
+  - [right_wrist_hand, right_wrist, right_hand_end]
+  - [spine2_left_collar, spine2, left_collar]
+  - [left_collar_shoulder, left_collar, left_shoulder]
+  - [left_upper_arm, left_shoulder, left_elbow]
+  - [left_forearm, left_elbow, left_wrist]
+  - [left_wrist_hand, left_wrist, left_hand_end]
+
+shape_frame_selection:
+  # Stage-1 shape fitting should use frames whose observed skeleton is close to
+  # a neutral standing pose. This avoids estimating body proportions from
+  # highly articulated action frames where distal HSS landmarks can be noisy.
+  #
+  # To use hand-picked calibration frames instead:
+  # mode: frame_ids
+  # frames:
+  #   p1_an0_ac4_r0: ["000000", "000001"]
+  #
+  # Current mode ranks every candidate frame by the angle terms below and keeps
+  # the lowest-scoring frames for robust limb-length medians.
+  mode: neutral_pose
+  max_frames: 80
+  angle_terms:
+    # Joint angle is measured at the middle joint. A straight limb is 180 deg.
+    - {name: right_knee_straight, joints: [right_hip, right_knee, right_ankle], degrees: 180, weight: 1.0}
+    - {name: left_knee_straight, joints: [left_hip, left_knee, left_ankle], degrees: 180, weight: 1.0}
+    - {name: right_elbow_straight, joints: [right_shoulder, right_elbow, right_wrist], degrees: 180, weight: 0.7}
+    - {name: left_elbow_straight, joints: [left_shoulder, left_elbow, left_wrist], degrees: 180, weight: 0.7}
+    - {name: torso_straight, joints: [pelvis, spine2, neck], degrees: 180, weight: 0.5}
+    - {name: neck_head_straight, joints: [spine2, neck, head], degrees: 180, weight: 0.4}
+
+symmetric_limb_pairs:
+  - [pelvis_left_hip, pelvis_right_hip]
+  - [left_thigh, right_thigh]
+  - [left_shin, right_shin]
+  - [left_ankle_foot, right_ankle_foot]
+  - [spine2_left_collar, spine2_right_collar]
+  - [left_collar_shoulder, right_collar_shoulder]
+  - [left_upper_arm, right_upper_arm]
+  - [left_forearm, right_forearm]
+  - [left_wrist_hand, right_wrist_hand]
+
+targets:
+  # Only observed HSS joints, or simple profile-derived targets, are supervised.
+  # HSS foot and wrist joints map directly to SMPL foot/wrist joints.
+  # HSS hand-end joints are farther from the wrist than SMPL-24 hand
+  # end-effectors. Map them to fixed hand mesh vertices near the observed
+  # wrist-to-hand-end length, similar to how head_end maps to vertex 411.
+  # HSS head-end maps to the SMPL top-head mesh vertex. HSS toe-end joints are
+  # source-only here because SMPL-24 has no named toe-end joint target.
+  # SMPL spine3 is intentionally not synthesized for this sparse fitting path.
+  - name: pelvis
+    source: {kind: joint, joint: pelvis}
+    smpl: {kind: joint, joint: pelvis}
+  - name: right_hip
+    source: {kind: joint, joint: right_hip}
+    smpl: {kind: joint, joint: right_hip}
+  - name: right_knee
+    source: {kind: joint, joint: right_knee}
+    smpl: {kind: joint, joint: right_knee}
+  - name: right_ankle
+    source: {kind: joint, joint: right_ankle}
+    smpl: {kind: joint, joint: right_ankle}
+  - name: right_foot
+    source: {kind: joint, joint: right_foot}
+    smpl: {kind: joint, joint: right_foot}
+  - name: left_hip
+    source: {kind: joint, joint: left_hip}
+    smpl: {kind: joint, joint: left_hip}
+  - name: left_knee
+    source: {kind: joint, joint: left_knee}
+    smpl: {kind: joint, joint: left_knee}
+  - name: left_ankle
+    source: {kind: joint, joint: left_ankle}
+    smpl: {kind: joint, joint: left_ankle}
+  - name: left_foot
+    source: {kind: joint, joint: left_foot}
+    smpl: {kind: joint, joint: left_foot}
+  - name: spine2
+    source: {kind: joint, joint: spine2}
+    # HSS spine2 is the upper torso/chest marker, closest to SMPL spine3.
+    smpl: {kind: joint, joint: spine3}
+  - name: neck
+    source: {kind: joint, joint: neck}
+    smpl: {kind: joint, joint: neck}
+  - name: head
+    source: {kind: joint, joint: head}
+    smpl: {kind: joint, joint: head}
+  - name: head_end
+    source: {kind: joint, joint: head_end}
+    smpl: {kind: mesh_vertex, vertex: 411}
+  - name: right_collar
+    source: {kind: joint, joint: right_collar}
+    smpl: {kind: joint, joint: right_collar}
+  - name: right_shoulder
+    source: {kind: joint, joint: right_shoulder}
+    smpl: {kind: joint, joint: right_shoulder}
+  - name: right_elbow
+    source: {kind: joint, joint: right_elbow}
+    smpl: {kind: joint, joint: right_elbow}
+  - name: right_wrist
+    source: {kind: joint, joint: right_wrist}
+    smpl: {kind: joint, joint: right_wrist}
+  - name: right_hand_end
+    source: {kind: joint, joint: right_hand_end}
+    smpl: {kind: mesh_vertex, vertex: 5839}
+  - name: left_collar
+    source: {kind: joint, joint: left_collar}
+    smpl: {kind: joint, joint: left_collar}
+  - name: left_shoulder
+    source: {kind: joint, joint: left_shoulder}
+    smpl: {kind: joint, joint: left_shoulder}
+  - name: left_elbow
+    source: {kind: joint, joint: left_elbow}
+    smpl: {kind: joint, joint: left_elbow}
+  - name: left_wrist
+    source: {kind: joint, joint: left_wrist}
+    smpl: {kind: joint, joint: left_wrist}
+  - name: left_hand_end
+    source: {kind: joint, joint: left_hand_end}
+    smpl: {kind: mesh_vertex, vertex: 2469}
+
+vector_alignments:
+  # Direction-only pose constraints. These supplement endpoint position losses
+  # when an HSS endpoint is represented by a mesh vertex instead of an SMPL
+  # kinematic joint.
+  - {name: right_wrist_hand_direction, start: right_wrist, end: right_hand_end, weight: 1.0}
+  - {name: left_wrist_hand_direction, start: left_wrist, end: left_hand_end, weight: 1.0}
+
+root_initialization:
+  # Generic frame convention:
+  # up = second - first from "up"
+  # left_dir = sum(left - right) over left_pairs
+  # facing = -cross(up, left_dir)
+  pelvis: pelvis
+  up: [pelvis, neck]
+  left_pairs:
+    - [right_hip, left_hip]
+    - [right_shoulder, left_shoulder]
+
+keypoint_weights:
+  # Relative sparse-target loss weights in pose fitting.
+  pelvis: 2.0
+  right_hip: 1.5
+  right_knee: 1.5
+  right_ankle: 1.2
+  right_foot: 0.8
+  left_hip: 1.5
+  left_knee: 1.5
+  left_ankle: 1.2
+  left_foot: 0.8
+  # HSS spine2 is retained as a weak upper-torso anchor. HSS spine1 is source
+  # only because it does not correspond to a stable SMPL target.
+  spine2: 0.2
+  neck: 1.2
+  head: 1.0
+  head_end: 0.5
+  right_collar: 0.8
+  right_shoulder: 1.0
+  right_elbow: 1.0
+  right_wrist: 0.7
+  right_hand_end: 0.5
+  left_collar: 0.8
+  left_shoulder: 1.0
+  left_elbow: 1.0
+  left_wrist: 0.7
+  left_hand_end: 0.5
+
+bad_frame_limb_bounds:
+  # These bounds diagnose all outliers and drive generic short-run target
+  # weighting. Persistent runs remain unmodified; every frame is still fitted.
+  default: [0.55, 1.82]
+  exclude: [head_head_end]
+  limbs:
+    left_upper_arm: [0.76, 1.35]
+    right_upper_arm: [0.76, 1.35]
+    left_forearm: [0.75, 1.35]
+    right_forearm: [0.75, 1.35]
+
+fixed_smpl_joints: []

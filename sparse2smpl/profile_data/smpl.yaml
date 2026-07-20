@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright © 2026 Wireless System Research Group, McMaster University
+
+name: smpl
+
+# Native SMPL-24 joint profile.
+# Input coordinates are already SMPL model coordinates: [subject_left, up, forward].
+dataset:
+  loader: npy_sequence
+  layouts:
+    24: smpl24
+
+fit_defaults:
+  # Generic native-SMPL profile defaults; override on the CLI for specific runs.
+  shape_iterations: 300
+  pose_iterations: 250
+
+pose_analysis:
+  enabled: true
+  side_swap_detection: false
+
+# The same robust path remains available for noisy native-SMPL joint streams;
+# clean sequences simply produce no downweighted targets or temporal breaks.
+robust_fitting:
+  isolated_target_weight: 0.15
+  max_downweighted_run: 2
+  temporal_gap_factor: 2.0
+
+joint_names:
+  # Zero-based SMPL joint indices.
+  0: pelvis
+  1: left_hip
+  2: right_hip
+  3: spine1
+  4: left_knee
+  5: right_knee
+  6: spine2
+  7: left_ankle
+  8: right_ankle
+  9: spine3
+  10: left_foot
+  11: right_foot
+  12: neck
+  13: left_collar
+  14: right_collar
+  15: head
+  16: left_shoulder
+  17: right_shoulder
+  18: left_elbow
+  19: right_elbow
+  20: left_wrist
+  21: right_wrist
+  22: left_hand_end_effector
+  23: right_hand_end_effector
+
+coordinate_transform:
+  # Output point = input[axes] * signs.
+  # Identity transform for native SMPL coordinates.
+  axes: [0, 1, 2]
+  signs: [1, 1, 1]
+
+source_edges:
+  # SMPL kinematic tree / source connectivity.
+  #
+  # pelvis
+  # |-- left_hip  -- left_knee  -- left_ankle  -- left_foot
+  # |-- right_hip -- right_knee -- right_ankle -- right_foot
+  # `-- spine1 -- spine2 -- spine3
+  #     |-- neck -- head
+  #     |-- left_collar  -- left_shoulder  -- left_elbow  -- left_wrist  -- left_hand_end_effector
+  #     `-- right_collar -- right_shoulder -- right_elbow -- right_wrist -- right_hand_end_effector
+  - [pelvis_left_hip, pelvis, left_hip]
+  - [left_thigh, left_hip, left_knee]
+  - [left_shin, left_knee, left_ankle]
+  - [left_ankle_foot, left_ankle, left_foot]
+  - [pelvis_right_hip, pelvis, right_hip]
+  - [right_thigh, right_hip, right_knee]
+  - [right_shin, right_knee, right_ankle]
+  - [right_ankle_foot, right_ankle, right_foot]
+  - [pelvis_spine1, pelvis, spine1]
+  - [spine1_spine2, spine1, spine2]
+  - [spine2_spine3, spine2, spine3]
+  - [spine3_neck, spine3, neck]
+  - [neck_head, neck, head]
+  - [spine3_left_collar, spine3, left_collar]
+  - [left_collar_shoulder, left_collar, left_shoulder]
+  - [left_upper_arm, left_shoulder, left_elbow]
+  - [left_forearm, left_elbow, left_wrist]
+  - [left_wrist_hand, left_wrist, left_hand_end_effector]
+  - [spine3_right_collar, spine3, right_collar]
+  - [right_collar_shoulder, right_collar, right_shoulder]
+  - [right_upper_arm, right_shoulder, right_elbow]
+  - [right_forearm, right_elbow, right_wrist]
+  - [right_wrist_hand, right_wrist, right_hand_end_effector]
+
+shape_limb_edges:
+  # Limb lengths used to fit subject-level SMPL betas.
+  # Because this is native SMPL-24, these edges can mirror the source tree.
+  - [pelvis_left_hip, pelvis, left_hip]
+  - [left_thigh, left_hip, left_knee]
+  - [left_shin, left_knee, left_ankle]
+  - [left_ankle_foot, left_ankle, left_foot]
+  - [pelvis_right_hip, pelvis, right_hip]
+  - [right_thigh, right_hip, right_knee]
+  - [right_shin, right_knee, right_ankle]
+  - [right_ankle_foot, right_ankle, right_foot]
+  - [pelvis_spine1, pelvis, spine1]
+  - [spine1_spine2, spine1, spine2]
+  - [spine2_spine3, spine2, spine3]
+  - [spine3_neck, spine3, neck]
+  - [neck_head, neck, head]
+  - [spine3_left_collar, spine3, left_collar]
+  - [left_collar_shoulder, left_collar, left_shoulder]
+  - [left_upper_arm, left_shoulder, left_elbow]
+  - [left_forearm, left_elbow, left_wrist]
+  - [left_wrist_hand, left_wrist, left_hand_end_effector]
+  - [spine3_right_collar, spine3, right_collar]
+  - [right_collar_shoulder, right_collar, right_shoulder]
+  - [right_upper_arm, right_shoulder, right_elbow]
+  - [right_forearm, right_elbow, right_wrist]
+  - [right_wrist_hand, right_wrist, right_hand_end_effector]
+
+symmetric_limb_pairs:
+  - [pelvis_left_hip, pelvis_right_hip]
+  - [left_thigh, right_thigh]
+  - [left_shin, right_shin]
+  - [left_ankle_foot, right_ankle_foot]
+  - [spine3_left_collar, spine3_right_collar]
+  - [left_collar_shoulder, right_collar_shoulder]
+  - [left_upper_arm, right_upper_arm]
+  - [left_forearm, right_forearm]
+  - [left_wrist_hand, right_wrist_hand]
+
+targets:
+  # One-to-one source joint to SMPL joint targets.
+  - name: pelvis
+    source: {kind: joint, joint: pelvis}
+    smpl: {kind: joint, joint: pelvis}
+  - name: left_hip
+    source: {kind: joint, joint: left_hip}
+    smpl: {kind: joint, joint: left_hip}
+  - name: right_hip
+    source: {kind: joint, joint: right_hip}
+    smpl: {kind: joint, joint: right_hip}
+  - name: spine1
+    source: {kind: joint, joint: spine1}
+    smpl: {kind: joint, joint: spine1}
+  - name: left_knee
+    source: {kind: joint, joint: left_knee}
+    smpl: {kind: joint, joint: left_knee}
+  - name: right_knee
+    source: {kind: joint, joint: right_knee}
+    smpl: {kind: joint, joint: right_knee}
+  - name: spine2
+    source: {kind: joint, joint: spine2}
+    smpl: {kind: joint, joint: spine2}
+  - name: left_ankle
+    source: {kind: joint, joint: left_ankle}
+    smpl: {kind: joint, joint: left_ankle}
+  - name: right_ankle
+    source: {kind: joint, joint: right_ankle}
+    smpl: {kind: joint, joint: right_ankle}
+  - name: spine3
+    source: {kind: joint, joint: spine3}
+    smpl: {kind: joint, joint: spine3}
+  - name: left_foot
+    source: {kind: joint, joint: left_foot}
+    smpl: {kind: joint, joint: left_foot}
+  - name: right_foot
+    source: {kind: joint, joint: right_foot}
+    smpl: {kind: joint, joint: right_foot}
+  - name: neck
+    source: {kind: joint, joint: neck}
+    smpl: {kind: joint, joint: neck}
+  - name: left_collar
+    source: {kind: joint, joint: left_collar}
+    smpl: {kind: joint, joint: left_collar}
+  - name: right_collar
+    source: {kind: joint, joint: right_collar}
+    smpl: {kind: joint, joint: right_collar}
+  - name: head
+    source: {kind: joint, joint: head}
+    smpl: {kind: joint, joint: head}
+  - name: left_shoulder
+    source: {kind: joint, joint: left_shoulder}
+    smpl: {kind: joint, joint: left_shoulder}
+  - name: right_shoulder
+    source: {kind: joint, joint: right_shoulder}
+    smpl: {kind: joint, joint: right_shoulder}
+  - name: left_elbow
+    source: {kind: joint, joint: left_elbow}
+    smpl: {kind: joint, joint: left_elbow}
+  - name: right_elbow
+    source: {kind: joint, joint: right_elbow}
+    smpl: {kind: joint, joint: right_elbow}
+  - name: left_wrist
+    source: {kind: joint, joint: left_wrist}
+    smpl: {kind: joint, joint: left_wrist}
+  - name: right_wrist
+    source: {kind: joint, joint: right_wrist}
+    smpl: {kind: joint, joint: right_wrist}
+  - name: left_hand_end_effector
+    source: {kind: joint, joint: left_hand_end_effector}
+    smpl: {kind: joint, joint: left_hand_end_effector}
+  - name: right_hand_end_effector
+    source: {kind: joint, joint: right_hand_end_effector}
+    smpl: {kind: joint, joint: right_hand_end_effector}
+
+root_initialization:
+  # Generic frame convention:
+  # up = second - first from "up"
+  # left_dir = sum(left - right) over left_pairs
+  # facing = -cross(up, left_dir)
+  pelvis: pelvis
+  up: [pelvis, neck]
+  left_pairs:
+    - [right_hip, left_hip]
+    - [right_shoulder, left_shoulder]
+
+keypoint_weights:
+  # Native SMPL source targets are all direct SMPL joints.
+  pelvis: 2.0
+  left_hip: 1.0
+  right_hip: 1.0
+  spine1: 1.0
+  left_knee: 1.0
+  right_knee: 1.0
+  spine2: 1.0
+  left_ankle: 1.0
+  right_ankle: 1.0
+  spine3: 1.0
+  left_foot: 1.0
+  right_foot: 1.0
+  neck: 1.0
+  left_collar: 1.0
+  right_collar: 1.0
+  head: 1.0
+  left_shoulder: 1.0
+  right_shoulder: 1.0
+  left_elbow: 1.0
+  right_elbow: 1.0
+  left_wrist: 1.0
+  right_wrist: 1.0
+  left_hand_end_effector: 1.0
+  right_hand_end_effector: 1.0
+
+bad_frame_limb_bounds:
+  # These bounds diagnose all outliers and drive generic short-run target
+  # weighting. Persistent runs remain unmodified; every frame is still fitted.
+  default: [0.55, 1.8181818181818181]
+  exclude: []
+  limbs:
+    left_upper_arm: [0.76, 1.35]
+    right_upper_arm: [0.76, 1.35]
+    left_forearm: [0.75, 1.35]
+    right_forearm: [0.75, 1.35]
+
+fixed_smpl_joints: []
