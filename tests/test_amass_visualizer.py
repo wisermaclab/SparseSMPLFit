@@ -47,6 +47,27 @@ def test_loads_base_smpl_archive_and_source_frame_ids(tmp_path):
     assert sequence.world_forward_axis == "-y"
 
 
+def test_nonzero_times_require_visualization_opt_in(tmp_path):
+    path = tmp_path / "bundle_motion.npz"
+    np.savez_compressed(
+        path,
+        poses=np.zeros((3, 72), dtype=np.float32),
+        trans=np.zeros((3, 3), dtype=np.float32),
+        betas=np.zeros(10, dtype=np.float32),
+        gender=np.asarray("neutral"),
+        mocap_framerate=np.asarray(10.0),
+        mocap_time_length=np.asarray(0.3),
+        times=np.asarray([1.7, 1.8, 1.9]),
+    )
+
+    with pytest.raises(ValueError, match="times must start at zero"):
+        load_amass_sequence(path)
+
+    sequence = load_amass_sequence(path, allow_time_offset=True)
+
+    assert sequence.times.tolist() == pytest.approx([0.0, 0.1, 0.2])
+
+
 def test_base_smpl_without_axis_metadata_falls_back_to_amass_world(tmp_path):
     path = tmp_path / "legacy_base.npz"
     np.savez_compressed(

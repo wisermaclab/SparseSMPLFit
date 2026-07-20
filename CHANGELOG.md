@@ -10,6 +10,8 @@ versioning for published distributions.
 
 - CLI help now lists the bundled `cmu`, `mmradarpose`, `rtpose`, and `smpl`
   profiles and clarifies that custom YAML profile paths are also supported.
+- The visualization notebook can explicitly normalize a uniformly sampled,
+  nonzero motion-time offset for playback without relaxing strict CLI loading.
 
 ## [0.1.0] - 2026-07-19
 

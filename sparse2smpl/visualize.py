@@ -86,13 +86,20 @@ _WORLD_COORDINATE_CONVENTIONS = {
 }
 
 
-def load_amass_sequence(path: str | Path) -> AMASSSequence:
+def load_amass_sequence(
+    path: str | Path,
+    *,
+    allow_time_offset: bool = False,
+) -> AMASSSequence:
     """Load base SMPL or common AMASS SMPL-H/SMPL-X pose layouts.
 
     Base-SMPL ``(T, 72)`` poses are used as-is. Common AMASS layouts with 66
     body values (root plus 21 body joints), optionally followed by hand/face
     values, are adapted to base SMPL by appending identity rotations for the two
     base-SMPL hand joints. Extra shape coefficients are ignored after beta 10.
+    ``allow_time_offset`` is an explicit visualization-only compatibility mode:
+    a uniformly sampled nonzero ``times`` array is shifted to start at zero for
+    playback. The default preserves the strict zero-based clip contract.
     """
     source_path = Path(path)
     with np.load(source_path, allow_pickle=False) as data:
@@ -137,7 +144,10 @@ def load_amass_sequence(path: str | Path) -> AMASSSequence:
             if times.shape != (poses.shape[0],) or not np.all(np.isfinite(times)):
                 raise ValueError("AMASS-like times must be a finite array shaped (T,)")
             if not np.isclose(times[0], 0.0, atol=1e-9):
-                raise ValueError("AMASS-like times must start at zero")
+                if not allow_time_offset:
+                    raise ValueError("AMASS-like times must start at zero")
+                times = times - times[0]
+                times[0] = 0.0
             if len(times) > 1:
                 deltas = np.diff(times)
                 if np.any(deltas <= 0.0):
