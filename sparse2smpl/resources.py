@@ -12,6 +12,10 @@ import atexit
 
 
 BUILTIN_PROFILE_NAMES: tuple[str, ...] = ("cmu", "mmradarpose", "rtpose", "smpl")
+BUILTIN_PROFILE_HELP = (
+    "profile YAML path or built-in name; built-ins: "
+    + ", ".join(BUILTIN_PROFILE_NAMES)
+)
 
 # ``as_file`` may extract resources from a zipped installation. Keep all such
 # contexts alive for the process lifetime because CLI defaults store Paths.

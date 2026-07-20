@@ -19,7 +19,7 @@ from ..amass_io import (
     write_amass_smpl,
 )
 from ..pose_fit import load_shape_npz
-from ..resources import resolve_profile_path
+from ..resources import BUILTIN_PROFILE_HELP, resolve_profile_path
 from ..runtime import discover_device
 from ..shape_fit import save_shape_result
 from .amc import parse_amc
@@ -41,7 +41,12 @@ def add_source_arguments(parser, *, require_motion: bool) -> None:
     parser.add_argument("--skeleton", type=Path, required=True)
     parser.add_argument("--motion", type=Path, required=require_motion)
     parser.add_argument("--sync-metadata", type=Path)
-    parser.add_argument("--profile", type=resolve_profile_path, required=True)
+    parser.add_argument(
+        "--profile",
+        type=resolve_profile_path,
+        required=True,
+        help=BUILTIN_PROFILE_HELP,
+    )
 
 
 def run_source_command(args: argparse.Namespace) -> int:
