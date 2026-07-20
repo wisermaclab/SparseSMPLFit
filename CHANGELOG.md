@@ -6,6 +6,11 @@ versioning for published distributions.
 
 ## [Unreleased]
 
+### Changed
+
+- CLI help now lists the bundled `cmu`, `mmradarpose`, `rtpose`, and `smpl`
+  profiles and clarifies that custom YAML profile paths are also supported.
+
 ## [0.1.0] - 2026-07-19
 
 Initial public release.

@@ -15,7 +15,11 @@ import yaml
 
 from . import __version__
 from .progress import ProgressBar
-from .resources import resolve_profile_path
+from .resources import (
+    BUILTIN_PROFILE_HELP,
+    BUILTIN_PROFILE_NAMES,
+    resolve_profile_path,
+)
 from .runtime import discover_device
 
 DEFAULT_VPOSER_CHECKPOINT = Path("models/vposer_v1_0/snapshots/TR00_E096.pt")
@@ -24,7 +28,14 @@ DEFAULT_VPOSER_CHECKPOINT = Path("models/vposer_v1_0/snapshots/TR00_E096.pt")
 def build_parser() -> argparse.ArgumentParser:
     """Build the complete ``sparse-smpl-fit`` command-line parser."""
 
-    parser = argparse.ArgumentParser(prog="sparse-smpl-fit")
+    parser = argparse.ArgumentParser(
+        prog="sparse-smpl-fit",
+        description="Fit base-SMPL shape and pose from sparse 3D skeleton observations.",
+        epilog=(
+            f"Built-in profiles: {', '.join(BUILTIN_PROFILE_NAMES)}. "
+            "Custom YAML profile paths are also supported."
+        ),
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -46,7 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="summarize a profile-driven skeleton dataset",
     )
     generic_summary.add_argument("input", type=Path)
-    generic_summary.add_argument("--profile", type=resolve_profile_path, required=True)
+    generic_summary.add_argument(
+        "--profile",
+        type=resolve_profile_path,
+        required=True,
+        help=BUILTIN_PROFILE_HELP,
+    )
     generic_summary.set_defaults(operation="summary")
 
     frame = inspect_subparsers.add_parser(
@@ -54,7 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="inspect root initialization for one dataset frame",
     )
     frame.add_argument("input", type=Path)
-    frame.add_argument("--profile", type=resolve_profile_path, required=True)
+    frame.add_argument(
+        "--profile",
+        type=resolve_profile_path,
+        required=True,
+        help=BUILTIN_PROFILE_HELP,
+    )
     frame.add_argument("--sequence", required=True)
     frame.add_argument("--frame", required=True)
     frame.set_defaults(operation="inspect-frame")
@@ -95,7 +116,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="estimate reusable subject-specific SMPL shape coefficients",
     )
     fit.add_argument("input", type=Path)
-    fit.add_argument("--profile", type=resolve_profile_path, required=True)
+    fit.add_argument(
+        "--profile",
+        type=resolve_profile_path,
+        required=True,
+        help=BUILTIN_PROFILE_HELP,
+    )
     fit.add_argument("--subject")
     fit.add_argument("--model-root", type=Path, default=Path("models/smpl_models"))
     fit.add_argument("--output-dir", type=Path, default=Path("subject_shapes"))
@@ -108,7 +134,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="convert profile-selected joint rotations or positions to SMPL motion",
     )
     convert.add_argument("input", type=Path)
-    convert.add_argument("--profile", type=resolve_profile_path, required=True)
+    convert.add_argument(
+        "--profile",
+        type=resolve_profile_path,
+        required=True,
+        help=BUILTIN_PROFILE_HELP,
+    )
     convert.add_argument("--sequence")
     convert.add_argument("--skeleton", type=Path)
     convert.add_argument("--sync-metadata", type=Path)

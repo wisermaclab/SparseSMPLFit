@@ -56,6 +56,25 @@ def test_cli_exposes_only_consolidated_top_level_commands():
     assert set(subparsers.choices) == {"inspect", "fit", "convert", "visualize", "profile"}
 
 
+def test_cli_help_lists_built_in_profiles(capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        main(["-h"])
+
+    assert exc_info.value.code == 0
+    help_text = capsys.readouterr().out
+    normalized_help = " ".join(help_text.split())
+    assert "Built-in profiles: cmu, mmradarpose, rtpose, smpl." in normalized_help
+    assert "Custom YAML profile paths are also supported." in normalized_help
+
+    parser = build_parser()
+    subparsers = next(
+        action for action in parser._actions if getattr(action, "choices", None)
+    )
+    normalized_fit_help = " ".join(subparsers.choices["fit"].format_help().split())
+    assert "profile YAML path or built-in name" in normalized_fit_help
+    assert "cmu, mmradarpose, rtpose, smpl" in normalized_fit_help
+
+
 def test_profile_and_fit_are_flat_commands():
     profile_args = build_parser().parse_args(["profile", "skeleton.bvh"])
     assert profile_args.operation == "generate-profile"
