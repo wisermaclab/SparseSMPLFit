@@ -1,9 +1,12 @@
 # SparseSMPLFit
 
 SparseSMPLFit is an alpha-stage Python toolkit for fitting base-SMPL shape and
-pose from sparse 3D skeleton observations. Dataset, source-format, coordinate,
-mapping, and retargeting behavior lives in YAML profiles. A profile-selected
-Acclaim ASF/AMC pipeline can directly retarget authoritative joint rotations.
+pose from sparse 3D skeleton observations. Its core abstraction is a YAML
+profile that describes the input layout, coordinate system, joint mapping, and
+fitting behavior. RT-Pose, mmRadarPose, and CMU are bundled as example
+integrations rather than treated as the purpose of the toolkit. A
+profile-selected Acclaim ASF/AMC pipeline also demonstrates direct retargeting
+when authoritative joint rotations are available.
 
 The Python distribution contains code and four built-in profiles. It does
 **not** contain SMPL models, VPoser checkpoints, motion-capture datasets, or
@@ -21,11 +24,10 @@ artifacts; acquire all inputs separately under their source terms.
 
 ## Current capabilities
 
-- Profile-driven loaders for:
-  - RT-Pose-style JSON skeleton annotations;
-  - NumPy sequences shaped `(T, J, 3)`, `(T, J*3)`, or one frame `(J, 3)`.
-- Built-in profiles for RT-Pose, mmRadarPose/HSS-26, native SMPL-24, and CMU
-  ASF/AMC.
+- Profile-driven loaders for JSON skeleton annotations and NumPy sequences
+  shaped `(T, J, 3)`, `(T, J*3)`, or one frame `(J, 3)`.
+- Built-in reference profiles for native SMPL-24 observations and example
+  integrations with RT-Pose, mmRadarPose/HSS-26, and CMU ASF/AMC.
 - Subject-level SMPL shape fitting from robust profile-defined limb lengths.
 - Sparse sequence pose fitting with root orientation, translation, and VPoser
   latent optimization.
@@ -103,12 +105,18 @@ distributed; replace the paths with data you acquired and are permitted to use.
 
 ## Built-in profiles
 
-Installed packages include immutable copies of:
+Installed packages include immutable reference profiles:
 
-- `cmu`
-- `mmradarpose`
-- `rtpose`
-- `smpl`
+| Profile | Example use |
+| --- | --- |
+| `smpl` | Positional observations already using the base-SMPL 24-joint layout |
+| `rtpose` | Sparse JSON skeleton observations |
+| `mmradarpose` | HSS-26 positional skeleton arrays |
+| `cmu` | ASF/AMC joint rotations with optional synchronized C3D markers |
+
+These profiles exercise the same profile-selection mechanism available to
+custom datasets. They are examples of supported mappings and source pipelines,
+not dataset-specific operating modes.
 
 No command chooses a profile from a dataset-specific default. Commands that
 interpret source data require `--profile`. Profile arguments accept either a
@@ -116,8 +124,8 @@ built-in name (with an optional `.yaml` suffix) or an explicit custom YAML
 path. An existing custom path wins over a built-in name:
 
 ```bash
-sparse-smpl-fit inspect dataset /path/to/Train.json --profile rtpose
-sparse-smpl-fit inspect dataset /path/to/data.npy --profile /path/to/custom_profile.yaml
+sparse-smpl-fit inspect dataset /path/to/skeletons.npy \
+  --profile /path/to/custom_profile.yaml
 ```
 
 Source checkouts also keep reviewable copies under `profiles/`. Python callers
@@ -127,19 +135,19 @@ can resolve a packaged profile without relying on the working directory:
 from sparse2smpl.resources import BUILTIN_PROFILE_NAMES, builtin_profile_path
 
 print(BUILTIN_PROFILE_NAMES)
-rtpose_profile = builtin_profile_path("rtpose")
+smpl_profile = builtin_profile_path("smpl")
 ```
 
-For example:
+For example, inspect observations using the profile that describes their source
+layout:
 
 ```bash
-sparse-smpl-fit inspect dataset data/RT-Pose/Train.json \
-  --profile rtpose
+sparse-smpl-fit inspect dataset /path/to/skeletons.npy \
+  --profile /path/to/custom_profile.yaml
 
-sparse-smpl-fit inspect frame data/RT-Pose/Train.json \
-  --profile rtpose \
-  --sequence 0 \
-  --frame 000002
+sparse-smpl-fit inspect frame /path/to/skeletons.npy \
+  --profile /path/to/custom_profile.yaml \
+  --frame 2
 ```
 
 `inspect dataset` and `inspect frame` are the recommended checks before a long
@@ -157,10 +165,10 @@ Fit and cache a subject shape:
 
 ```bash
 sparse-smpl-fit fit \
-  data/mmRadarPose_small/skeletons/skeleton_p1_an0_ac4_r0.npy \
-  --profile mmradarpose \
-  --subject p1 \
-  --gender male \
+  /path/to/skeletons.npy \
+  --profile /path/to/custom_profile.yaml \
+  --subject subject_01 \
+  --gender neutral \
   --output-dir subject_shapes
 ```
 
@@ -168,23 +176,21 @@ Fit a short sequence using that shape:
 
 ```bash
 sparse-smpl-fit convert \
-  data/mmRadarPose_small/skeletons/skeleton_p1_an0_ac4_r0.npy \
-  --profile mmradarpose \
-  --sequence p1_an0_ac4_r0 \
-  --shape subject_shapes/p1_shape.npz \
+  /path/to/skeletons.npy \
+  --profile /path/to/custom_profile.yaml \
+  --shape subject_shapes/subject_01_shape.npz \
   --max-frames 20 \
-  --output-dir outputs_mmradarpose_smoke
+  --output-dir outputs
 ```
 
 For a one-off run, `convert` fits shape first when `--shape` is omitted:
 
 ```bash
-sparse-smpl-fit convert data/RT-Pose/Train.json \
-  --profile rtpose \
-  --sequence 0 \
-  --gender male \
+sparse-smpl-fit convert /path/to/skeletons.npy \
+  --profile /path/to/custom_profile.yaml \
+  --gender neutral \
   --max-frames 20 \
-  --output-dir outputs_rtpose_smoke
+  --output-dir outputs
 ```
 
 Iteration counts come from each profile unless overridden with `--iterations`,
@@ -227,7 +233,7 @@ sparse-smpl-fit profile skeleton.bvh \
   --output profiles/my_dataset.yaml
 ```
 
-## Profile-driven ASF/AMC conversion
+## Rotation-based source conversion: CMU example
 
 The `source.*` section in the selected YAML profile chooses the source pipeline,
 dataset provenance, and file formats. The same `coordinate_transform` schema
@@ -414,10 +420,10 @@ soft-tissue parameters. A strict SMPL-H/DMPL consumer may require a different
 pose layout, model files, and additional fields. Do not make such an archive by
 padding the 72-value pose with zeros; consumers must explicitly support base
 SMPL or perform a model-aware conversion. `times`, `world_up_axis`, and
-`world_forward_axis` are self-describing extensions. The RT-Pose source-timing
-fields described below are provenance extensions as well; they do not replace
-or alter any AMASS core field. AMASS consumers that ignore unknown NPZ fields
-can continue to use the standard core fields.
+`world_forward_axis` are self-describing extensions. The positional-source
+timing fields described below are provenance extensions as well; they do not
+replace or alter any AMASS core field. AMASS consumers that ignore unknown NPZ
+fields can continue to use the standard core fields.
 
 ## Output layout and diagnostics
 
@@ -447,12 +453,12 @@ gets its own AMASS-style archive and diagnostics directory:
 capture-time offset, frame rate, and duration. Every segment `fit.npz` also
 stores `source_capture_times` and `source_dataset_indices`, plus the scalar
 `source_start_time_seconds`, `source_start_dataset_index`, and
-`source_start_frame_id`. Thus bundle preparation can align a split RT-Pose clip
-directly with camera or radar frames. The standard `times` array remains local
-to the emitted AMASS clip and starts at zero. The manifest's `rejected_frames`
-entries record zero-based selected and dataset indices, source-facing IDs,
-original and swapped VPoser energies, their improvement, side-view evidence,
-and the no-interpolation policy.
+`source_start_frame_id`. Thus downstream consumers can align a split positional
+clip with its parent recording or another synchronized stream. The standard
+`times` array remains local to the emitted AMASS clip and starts at zero. The
+manifest's `rejected_frames` entries record zero-based selected and dataset
+indices, source-facing IDs, original and swapped VPoser energies, their
+improvement, side-view evidence, and the no-interpolation policy.
 
 The timing fields have distinct meanings:
 
@@ -472,9 +478,9 @@ segment's `parent_time_start_seconds` from `segments.json` and add its local
 `times`. If neither source is present, `times` describes only the clip-local
 timeline and cannot recover its position in the parent recording.
 
-These fields are written during positional `convert`. Existing RT-Pose outputs
-must be regenerated to embed them; their existing `segments.json` remains a
-valid fallback until then.
+These fields are written during positional `convert`. Outputs generated by
+older releases must be regenerated to embed them; their existing
+`segments.json` remains a valid fallback until then.
 
 Diagnostics can include:
 
@@ -490,7 +496,7 @@ Render a mesh preview from any converted archive:
 
 ```bash
 sparse-smpl-fit visualize \
-  outputs_rtpose/seq_0/segment_000/fit.npz \
+  /path/to/converted/fit.npz \
   --model-root models/smpl_models
 ```
 
@@ -515,18 +521,20 @@ Use a `.gif` suffix for a Pillow animation, an `.mp4` suffix for video, or a
 suffix-free output path for numbered PNG frames. MP4 rendering requires an
 `ffmpeg` executable. A source checkout also includes the optional interactive
 notebook at `tools/visualize_smpl.ipynb`. It discovers the built-in profile from
-the archive's `profile` or `retarget_profile` metadata. The CMU profile supplies
-a fixed uncalibrated reference camera that gives the example AVI a readable
-world-frame comparison without changing `poses`, `trans`, or root travel. A
-custom profile can be selected with the notebook's `PROFILE_OVERRIDE`. Profile
-reference cameras are never labeled as calibrated and never pan per frame.
+the archive's `profile` or `retarget_profile` metadata. The CMU example profile
+supplies a fixed uncalibrated reference camera that gives its reference AVI a
+readable world-frame comparison without changing `poses`, `trans`, or root
+travel. A custom profile can be selected with the notebook's
+`PROFILE_OVERRIDE`. Profile reference cameras are never labeled as calibrated
+and never pan per frame.
 
 ## Limitations
 
 - The project is alpha-stage; profiles and numerical behavior may change.
 - Licensed model weights and datasets are not distributed with the package.
-- Generic profile-driven fitting accepts RT-Pose-style JSON and dense NumPy
-  skeleton arrays only. Other formats need a loader or preprocessing step.
+- Generic profile-driven fitting currently accepts the supported JSON skeleton
+  schema and dense NumPy skeleton arrays. Other formats need a loader or
+  preprocessing step.
 - Pose fitting targets sparse positions and is not a replacement for a
   calibrated marker-based body fitting system.
 - When profile pose analysis is enabled, ordinary limb and VPoser-threshold
@@ -540,9 +548,9 @@ reference cameras are never labeled as calibrated and never pan per frame.
   split clips rather than smoothing or compressing missing time.
 - Generic full-sequence outputs use the uniform frame rate declared in the
   profile; uniformly strided subsets use a correspondingly reduced rate.
-  The fitter does not ingest arbitrary sensor timestamps; RT-Pose positional
-  outputs preserve their source capture times and frame IDs so downstream
-  bundle preparation can align them with camera or radar data.
+  The fitter does not ingest arbitrary sensor timestamps; positional outputs
+  preserve available source capture times and frame IDs so downstream systems
+  can align them with synchronized streams.
 - CMU input must be a fully specified AMC. Marker-based shape refinement
   requires a reviewed base-SMPL attachment layout; it is skipped and reported
   when the optional layout provider is unavailable.
