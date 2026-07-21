@@ -76,70 +76,6 @@ Base installation with no extras supports profile loading, dataset inspection,
 profile generation, Acclaim ASF/AMC parsing, labeled C3D point reading, and NPZ
 validation. Fitting and mesh rendering require `fit`.
 
-### Use from a bundle-preparation repository
-
-Downstream repositories can use the public
-[SparseSMPLFit repository](https://github.com/wisermaclab/SparseSMPLFit) as the
-documented converter for bundle-ready, AMASS-style base-SMPL sequences. Pin an
-immutable commit so that a bundle can be reproduced; the initial `0.1.0`
-release commit can be installed directly with:
-
-```bash
-python -m pip install \
-  "sparse-smpl-fit[fit] @ git+https://github.com/wisermaclab/SparseSMPLFit.git@d5ae1946e4fc57cbde4305191631c07b48c51091"
-```
-
-Run the profile-driven `convert` command for the acquired source data:
-
-```bash
-sparse-smpl-fit convert /path/to/skeletons.npy \
-  --profile /path/to/profile.yaml \
-  --gender neutral \
-  --output-dir prepared_sequences
-```
-
-Treat `<output-dir>/seq_<sequence>/segments.json` as the authoritative list of
-outputs. Rejected bad frames and source-time gaps can turn one input recording
-into several independent `segment_<index>/fit.npz` clips. In that case the
-command's JSON `output_path` is `null`; consumers must use `output_paths` or,
-preferably, each manifest entry's relative `output_path`. Do not concatenate
-the clips or infer one fixed filename.
-
-Resolve any requested parent frame through the manifest. The command rejects
-both omitted `rejected_frames` and frames retained with a per-clip bad-frame
-diagnosis; otherwise it returns the owning motion path and local frame index:
-
-```bash
-sparse-smpl-fit inspect bundle-frame \
-  prepared_sequences/seq_<sequence>/segments.json \
-  --frame-id <requested-frame-id>
-```
-
-Validate every listed clip before it enters a bundle:
-
-```bash
-sparse-smpl-fit inspect amass \
-  prepared_sequences/seq_<sequence>/segment_<index>/fit.npz
-```
-
-For a current positional conversion, the inspection summary's `fields` must
-include the core `times`, `mocap_framerate`, and `mocap_time_length` fields plus
-the parent-recording fields `source_capture_times`, `source_dataset_indices`,
-`source_start_time_seconds`, `source_start_dataset_index`, and
-`source_start_frame_id`; `source_timing_present` must be `true`. The summary
-also reports the source time and dataset-index range. `times` starts at zero
-within every emitted clip; `source_capture_times` preserves the positions of
-its frames in the unsplit camera or radar recording. A pre-existing NPZ without
-those parent-recording fields is stale and should be regenerated with the
-pinned release before bundle preparation.
-
-Bundle metadata should record the pinned SparseSMPLFit revision, profile and
-exact command, input provenance and license, manifest, and validator results.
-The generated archive is AMASS-style base SMPL, not strict AMASS SMPL-H/DMPL;
-see the [bundle preparation contract](BUNDLE_PREPARATION.md),
-[output contract](#output-contract), and
-[compatibility boundary](#compatibility-boundary).
-
 ## Required model and data assets
 
 Fitting commands use these default locations relative to the current working
@@ -299,17 +235,12 @@ sparse-smpl-fit profile skeleton.bvh \
 
 ## Rotation-based source conversion: CMU example
 
-The `source.*` section in the selected YAML profile chooses the source pipeline,
-dataset provenance, and file formats. The same `coordinate_transform` schema
-used by positional profiles maps source coordinates into native SMPL
-Y-up/+Z-forward model space. For the bundled CMU example, AMC rotations are
-authoritative. The pipeline fits or loads ten base-SMPL shape coefficients,
-retargets local rotations in model space, and preserves source root travel.
-Final NPZ serialization separately converts every profile to AMASS
-Z-up/-Y-forward.
+The bundled `cmu` profile retargets authoritative ASF/AMC local rotations to
+base SMPL while preserving root travel. It works in native SMPL
+Y-up/+Z-forward space, then serializes the result in AMASS Z-up/-Y-forward
+coordinates.
 
-After placing user-supplied subject-105 files at the example paths, inspect
-their units, channels, mappings, frame rate, and optional C3D synchronization:
+After acquiring the CMU files separately, inspect the source mapping:
 
 ```bash
 sparse-smpl-fit inspect source \
@@ -319,8 +250,7 @@ sparse-smpl-fit inspect source \
   --sync-metadata "data/CMU/walking straight/105_02.c3d"
 ```
 
-Fit one reusable subject shape. Gender must come from known metadata or an
-explicit user choice; it is not inferred by the source converter:
+Fit one reusable shape per subject, choosing gender from known metadata:
 
 ```bash
 sparse-smpl-fit fit "data/CMU/walking straight/105.asf" \
@@ -341,76 +271,16 @@ sparse-smpl-fit convert "data/CMU/walking straight/105_02.amc.txt" \
 ```
 
 `--output-dir` may name either a directory or an `.npz` file for direct
-retargeting. In directory form, the converter derives
-the archive name from the motion file; for example, `--output-dir outputs_cmu`
-writes `outputs_cmu/105_02.npz` for `105_02.amc.txt`.
+retargeting. Without `--shape`, provide `--gender`; `--shape-output` can retain
+the fitted shape for later trials.
 
-Alternatively, replace `--shape` with an explicit `--gender` value to fit shape
-inline. Add `--shape-output` to retain that shape for other trials from the same
-subject. This inline form is also the one that can use C3D markers:
-
-```bash
-sparse-smpl-fit convert "data/CMU/walking straight/105_02.amc.txt" \
-  --profile cmu \
-  --skeleton "data/CMU/walking straight/105.asf" \
-  --sync-metadata "data/CMU/walking straight/105_02.c3d" \
-  --gender neutral \
-  --shape-output subject_shapes/105_shape.npz \
-  --output-dir outputs_cmu
-```
-
-`--gender` remains required when no `--shape` is supplied. C3D markers constrain
-shape but do not determine whether the neutral, male, or female SMPL model is
-appropriate. Conversely, supplying `--shape` keeps its stored betas and gender
-fixed, so the C3D is used for synchronization but does not alter that artifact.
-
-C3D support reads labeled trajectories in physical units as well as point
-count, frame range, and point rate. The C3D frame range must exactly match the
-AMC. The CMU profile keeps the C3D `[range, lateral-left, up]` transform separate
-from the already-SMPL-aligned ASF/AMC transform.
-
-Surface refinement additionally needs a reviewed marker-label-to-SMPL-vertex
-layout. The bundled profile looks first for a separately acquired
-`models/moshpp/marker_vids.py`, then for the same file in a local MoSh++ clone,
-and finally in an installed MoSh++ package. Its restricted attachment table is
-not distributed with this GPL project. After reviewing and accepting the
-upstream license, a user can acquire the local assets directly from the official
-repository:
-
-```bash
-mkdir -p models/moshpp
-curl -L https://raw.githubusercontent.com/nghorbani/moshpp/6599a2d7dde7baab67ef9d859c967c14c4e7badc/src/moshpp/marker_layout/marker_vids.py \
-  -o models/moshpp/marker_vids.py
-curl -L https://raw.githubusercontent.com/nghorbani/moshpp/6599a2d7dde7baab67ef9d859c967c14c4e7badc/LICENSE \
-  -o models/moshpp/LICENSE
-```
-
-At that pinned revision, the expected SHA-256 values are
-`e259e0d7b45f83b11877cb5329958f6e3a55ee7e909498ba3e7deaff27279ec8` for
-`marker_vids.py` and
-`b76a88cd529f2d6654e029f1cdb5c6165a3a56197ae37889d85f79077d4b4db4` for the
-license. The MoSh++ Python package itself is not needed when this local layout
-file is present.
-
-The whole `models/` directory is ignored by version control and package builds.
-If no local or installed layout is available, conversion safely keeps the
-ASF-only shape and reports `marker_refinement_status:
-skipped_missing_layout` in `shape_fit_metrics`. A custom profile can instead use
-`marker_shape_refinement.layout_file`; the referenced YAML has this form:
-
-```yaml
-model_type: smpl
-marker_vertices:
-  LFWT: 1234  # schema placeholder; use your reviewed/licensed attachment IDs
-```
-
-The marker stage samples synchronized frames, keeps AMC pose authoritative, and
-optimizes shared betas with small regularized translation corrections. It does
-not infer gender, replace AMC pose, resample either stream, or guess marker
-attachments.
-
-The bundled CMU YAML profile exports base SMPL with wrist and terminal-hand
-rotations fixed to the model rest pose. It does not reproduce finger motion.
+The optional synchronized C3D must cover the same frame range as the AMC. With
+`--shape` it is used only for synchronization; when shape is fitted inline, it
+can refine the result if a reviewed marker-to-SMPL attachment layout is
+available. It never replaces the AMC pose or infers gender. See
+[THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md#mosh-marker-attachment-layout)
+for the optional MoSh++ layout. The CMU profile exports rigid base-SMPL hands,
+not finger motion.
 
 ## Output contract
 
@@ -697,3 +567,30 @@ inputs, checkpoints, meshes, or fitted outputs.
 - [RELEASING.md](RELEASING.md): maintainer release gates and artifact checks;
 - [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md): model/data acquisition,
   citations, provenance, and redistribution cautions.
+
+## Use from a bundle-preparation repository
+
+Downstream bundle builders should pin an immutable SparseSMPLFit revision, run
+the profile-driven `convert` command, and treat each generated `segments.json`
+as the authoritative list of clips. Rejected frames and source-time gaps may
+split one input into several clips; do not infer a fixed `fit.npz` path or join
+segments across a gap.
+
+Resolve requested source frames through the manifest and validate every
+selected archive:
+
+```bash
+sparse-smpl-fit inspect bundle-frame \
+  prepared_sequences/seq_<sequence>/segments.json \
+  --frame-id <requested-frame-id>
+
+sparse-smpl-fit inspect amass \
+  prepared_sequences/seq_<sequence>/segment_<index>/fit.npz
+```
+
+Bundle metadata should retain the pinned revision, exact command, profile,
+source provenance and license, manifest, and validation results. See the
+[bundle preparation contract](BUNDLE_PREPARATION.md) for installation,
+conversion, timing, frame-resolution, and validation details. Generated motion
+uses the [base-SMPL output contract](#output-contract), including its
+[SMPL-H/DMPL compatibility boundary](#compatibility-boundary).

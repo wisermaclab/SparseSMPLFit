@@ -73,8 +73,23 @@ vertex table. That file and the MoSh++ package are not distributed or required
 by SparseSMPLFit. After accepting the upstream non-commercial research license,
 users may place the single `marker_vids.py` file at
 `models/moshpp/marker_vids.py`; installing MoSh++ is unnecessary for that
-layout. The acquisition commands in the README pin the upstream revision so
-the attachment table cannot change silently.
+layout. The following commands pin the upstream revision so the attachment
+table cannot change silently:
+
+```bash
+mkdir -p models/moshpp
+curl -L https://raw.githubusercontent.com/nghorbani/moshpp/6599a2d7dde7baab67ef9d859c967c14c4e7badc/src/moshpp/marker_layout/marker_vids.py \
+  -o models/moshpp/marker_vids.py
+curl -L https://raw.githubusercontent.com/nghorbani/moshpp/6599a2d7dde7baab67ef9d859c967c14c4e7badc/LICENSE \
+  -o models/moshpp/LICENSE
+```
+
+The expected SHA-256 values are
+`e259e0d7b45f83b11877cb5329958f6e3a55ee7e909498ba3e7deaff27279ec8` for
+`marker_vids.py` and
+`b76a88cd529f2d6654e029f1cdb5c6165a3a56197ae37889d85f79077d4b4db4` for
+the license. The `models/` directory is excluded from version control and
+package builds.
 
 ## Motion-capture and skeleton datasets
 
