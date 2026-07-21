@@ -319,40 +319,15 @@ pelvis/root's global translation and is not part of the 72 pose values.
         `-- 21 right_wrist -- 23 right_hand
 ```
 
-The numeric labels are the serialized joint indices, not a depth-first order;
-the blocks are stored from index 0 through 23. Joints 22 and 23 rotate the
-base-SMPL model's terminal left- and right-hand segments as rigid units. There
-are no finger joints in this hierarchy.
+The labels are serialized indices; blocks are stored from 0 through 23, not in
+tree traversal order. Joints 22 and 23 rotate rigid terminal hand segments—this
+hierarchy has no fingers.
 
-For `T` frames, `times = arange(T) / mocap_framerate`, so the final sample's
-timestamp is `times[-1] = (T - 1) / mocap_framerate`. The stored clip length is
-instead `mocap_time_length = T / mocap_framerate`, matching the AMASS/MoSh++
-convention. A one-frame clip therefore starts at time zero and has length
-`1 / mocap_framerate`.
-
-The two explicit world-axis fields prevent consumers from guessing a coordinate
-frame. Every converted NPZ follows AMASS's right-handed Z-up, -Y-forward world,
-with +X pointing to the subject's left. Profile-driven fitting may still use
-base SMPL's native Y-up, +Z-forward coordinates internally; serialization
-rotates the global root orientation, translation, targets, fitted joints, and
-facing vectors together. Translation includes the shaped SMPL pelvis-pivot
-correction, so reconstructing the converted pose rotates the complete surface
-without shifting it. Inputs already in AMASS coordinates pass through without
-an additional rotation. The CMU retargeter instead produces native SMPL
-Y-up/+Z-forward motion, which the shared writer rotates during serialization.
-
-When a profile-driven positional conversion selects a constant source-position
-stride greater than one, the exported frame rate is divided by that stride.
-Irregular or reordered selections are rejected because they cannot be
-represented by one uniform AMASS frame rate. For noisy positional input,
-rejected frames and numeric source-time gaps split the result into separate
-uniform clips; missing time is never compressed into one AMASS timeline. AMC
-frame IDs must likewise be contiguous; this release does not silently compress
-missing CMU samples.
-
-Profile-driven fits add source identifiers, targets, fitted joints, errors,
-diagnosis arrays, fit metrics, and profile metadata. CMU conversion adds
-non-object source and retargeting provenance. Every archive must load with
+For `T` frames, `times = arange(T) / mocap_framerate` and
+`mocap_time_length = T / mocap_framerate`. All output is in AMASS's right-handed
+Z-up/-Y-forward world (+X to the subject's left); serialization converts native
+SMPL Y-up/+Z-forward root motion when needed. Converter-specific diagnostics
+and provenance may add non-object fields, but every archive must load with
 `numpy.load(path, allow_pickle=False)`.
 
 Validate an output through the CLI:
@@ -361,33 +336,18 @@ Validate an output through the CLI:
 sparse-smpl-fit inspect amass /path/to/motion.npz
 ```
 
-The command prints the frame count, pose dimension, gender, frame rate, final
-sample timestamp, clip duration, and field list. The same validator is
-available as a Python API and raises `ValueError` for a contract violation:
-
-```python
-from sparse2smpl.amass_io import validate_amass_smpl, write_amass_smpl
-
-summary = validate_amass_smpl("/path/to/motion.npz")
-```
+The same check is available in Python as
+`sparse2smpl.amass_io.validate_amass_smpl(path)`.
 
 ### Compatibility boundary
 
-This is AMASS-style metadata around a 72-value **base-SMPL** pose, not strict
-AMASS SMPL-H/DMPL output. It has no articulated SMPL-H hands and no DMPL
-soft-tissue parameters. In the common 156-value SMPL-H pose layout, the body
-portion ends after base-SMPL joint 21 (`right_wrist`) at 66 values, and the
-remaining 90 values describe 15 articulated joints per hand. Base-SMPL blocks
-22 and 23 instead rotate the two rigid terminal hand segments shown above, so
-they are not the first two SMPL-H finger rotations. Appending zeros to all 72
-base-SMPL values would therefore put rotations into the wrong SMPL-H joints.
-A strict SMPL-H/DMPL consumer may also require different model files and fields
-such as DMPL coefficients. It must explicitly support base SMPL or perform a
-model-aware conversion that handles the two pose spaces deliberately. `times`,
-`world_up_axis`, and `world_forward_axis` are self-describing extensions. The
-positional-source timing fields described below are provenance extensions as
-well; they do not replace or alter any AMASS core field. AMASS consumers that
-ignore unknown NPZ fields can continue to use the standard core fields.
+This is not strict AMASS SMPL-H/DMPL output. Common 156-value SMPL-H poses stop
+the body at joint 21 (`right_wrist`, 66 values), then use 90 values for finger
+joints. Base-SMPL blocks 22 and 23 instead rotate rigid hands, so padding all 72
+values with zeros misassigns those rotations. Consumers must support base SMPL
+or perform a model-aware conversion; DMPL coefficients and articulated hands
+are absent. `times`, world-axis metadata, and source timing are self-describing
+extensions that consumers may ignore.
 
 ## Output layout and diagnostics
 
