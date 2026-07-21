@@ -47,6 +47,17 @@ REQUIRED_AMASS_SMPL_FIELDS = (
     "world_forward_axis",
 )
 
+# Positional converters add this all-or-nothing extension so a zero-based
+# AMASS clip can still be located in its unsplit camera or radar recording.
+# Direct retargeters and third-party AMASS archives need not contain it.
+SOURCE_TIMING_FIELDS = (
+    "source_capture_times",
+    "source_dataset_indices",
+    "source_start_time_seconds",
+    "source_start_dataset_index",
+    "source_start_frame_id",
+)
+
 
 def write_amass_smpl(
     path: str | Path,
@@ -154,6 +165,10 @@ def validate_amass_smpl(path: str | Path) -> dict[str, object]:
             atol=1e-9,
         ):
             raise ValueError("mocap_time_length must equal frame_count / mocap_framerate")
+        source_timing = _validate_optional_source_timing(
+            data,
+            frame_count=int(arrays["poses"].shape[0]),
+        )
         # Apply the pickle and finiteness rules to optional provenance as well
         # as to the required core fields.
         for name in data.files:
@@ -162,7 +177,7 @@ def validate_amass_smpl(path: str | Path) -> dict[str, object]:
                 raise ValueError(f"AMASS-style field {name!r} requires pickle/object storage")
             if np.issubdtype(value.dtype, np.number) and not np.all(np.isfinite(value)):
                 raise ValueError(f"AMASS-style field {name!r} contains non-finite values")
-        return {
+        summary: dict[str, object] = {
             "frames": int(arrays["poses"].shape[0]),
             "pose_dimension": int(arrays["poses"].shape[1]),
             "gender": str(np.asarray(arrays["gender"]).item()),
@@ -171,8 +186,91 @@ def validate_amass_smpl(path: str | Path) -> dict[str, object]:
             "last_timestamp_seconds": float(arrays["times"][-1]),
             "world_up_axis": str(arrays["world_up_axis"].item()),
             "world_forward_axis": str(arrays["world_forward_axis"].item()),
+            "source_timing_present": bool(source_timing),
             "fields": sorted(data.files),
         }
+        summary.update(source_timing)
+        return summary
+
+
+def _validate_optional_source_timing(
+    data,
+    *,
+    frame_count: int,
+) -> dict[str, object]:
+    """Validate and summarize the parent-recording timing extension, if any."""
+
+    expected = set(SOURCE_TIMING_FIELDS)
+    present = expected.intersection(data.files)
+    if not present:
+        return {}
+    if present != expected:
+        missing = sorted(expected - present)
+        raise ValueError(
+            "source timing extension is incomplete; missing fields: "
+            f"{missing}"
+        )
+
+    capture_times = np.asarray(data["source_capture_times"])
+    if capture_times.shape != (frame_count,) or capture_times.dtype != np.dtype(
+        np.float64
+    ):
+        raise ValueError(
+            "source_capture_times must use float64 dtype and have shape "
+            f"({frame_count},)"
+        )
+    if np.any(capture_times < 0.0) or (
+        frame_count > 1 and np.any(np.diff(capture_times) <= 0.0)
+    ):
+        raise ValueError(
+            "source_capture_times must be non-negative and strictly increasing"
+        )
+
+    dataset_indices = np.asarray(data["source_dataset_indices"])
+    if dataset_indices.shape != (frame_count,) or dataset_indices.dtype != np.dtype(
+        np.int64
+    ):
+        raise ValueError(
+            "source_dataset_indices must use int64 dtype and have shape "
+            f"({frame_count},)"
+        )
+    if np.any(dataset_indices < 0) or (
+        frame_count > 1 and np.any(np.diff(dataset_indices) <= 0)
+    ):
+        raise ValueError(
+            "source_dataset_indices must be non-negative and strictly increasing"
+        )
+
+    start_time = np.asarray(data["source_start_time_seconds"])
+    if start_time.shape != () or start_time.dtype != np.dtype(np.float64):
+        raise ValueError("source_start_time_seconds must be a float64 scalar")
+    if not np.isclose(float(start_time.item()), float(capture_times[0])):
+        raise ValueError(
+            "source_start_time_seconds must equal source_capture_times[0]"
+        )
+
+    start_index = np.asarray(data["source_start_dataset_index"])
+    if start_index.shape != () or start_index.dtype != np.dtype(np.int64):
+        raise ValueError("source_start_dataset_index must be an int64 scalar")
+    if int(start_index.item()) != int(dataset_indices[0]):
+        raise ValueError(
+            "source_start_dataset_index must equal source_dataset_indices[0]"
+        )
+
+    start_frame_id = _scalar_string(
+        data["source_start_frame_id"],
+        "source_start_frame_id",
+    )
+    if not start_frame_id:
+        raise ValueError("source_start_frame_id must not be empty")
+
+    return {
+        "source_start_time_seconds": float(capture_times[0]),
+        "source_end_time_seconds": float(capture_times[-1]),
+        "source_start_dataset_index": int(dataset_indices[0]),
+        "source_end_dataset_index": int(dataset_indices[-1]),
+        "source_start_frame_id": start_frame_id,
+    }
 
 
 def validated_amass_smpl_arrays(

@@ -159,6 +159,7 @@ def _check_wheel(artifact: Artifact, require_license: bool, version: str) -> Non
     required = {
         "sparse2smpl/__init__.py",
         "sparse2smpl/amass_io.py",
+        "sparse2smpl/bundle.py",
         "sparse2smpl/py.typed",
         "sparse2smpl/resources.py",
         "sparse2smpl/avi_compare.py",
@@ -209,6 +210,7 @@ def _check_sdist(artifact: Artifact, require_license: bool) -> None:
     # The sdist intentionally carries contributor tests and release documents,
     # while the wheel contains only importable runtime code and package data.
     required = {
+        "BUNDLE_PREPARATION.md",
         "CHANGELOG.md",
         "CONTRIBUTING.md",
         "HOWTO_NEW_DATASET.md",
@@ -224,6 +226,7 @@ def _check_sdist(artifact: Artifact, require_license: bool) -> None:
         "sparse2smpl/avi_compare.py",
         "sparse2smpl/visualize.py",
         "tests/test_amass_visualizer.py",
+        "tests/test_bundle.py",
         "tests/test_resources.py",
         "tools/smpl_avi_compare.py",
         "tools/visualize_smpl.ipynb",

@@ -1,4 +1,5 @@
 include README.md
+include BUNDLE_PREPARATION.md
 include HOWTO_NEW_DATASET.md
 include CHANGELOG.md
 include CONTRIBUTING.md

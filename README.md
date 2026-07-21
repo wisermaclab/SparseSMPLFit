@@ -76,6 +76,70 @@ Base installation with no extras supports profile loading, dataset inspection,
 profile generation, Acclaim ASF/AMC parsing, labeled C3D point reading, and NPZ
 validation. Fitting and mesh rendering require `fit`.
 
+### Use from a bundle-preparation repository
+
+Downstream repositories can use the public
+[SparseSMPLFit repository](https://github.com/wisermaclab/SparseSMPLFit) as the
+documented converter for bundle-ready, AMASS-style base-SMPL sequences. Pin an
+immutable commit so that a bundle can be reproduced; the initial `0.1.0`
+release commit can be installed directly with:
+
+```bash
+python -m pip install \
+  "sparse-smpl-fit[fit] @ git+https://github.com/wisermaclab/SparseSMPLFit.git@d5ae1946e4fc57cbde4305191631c07b48c51091"
+```
+
+Run the profile-driven `convert` command for the acquired source data:
+
+```bash
+sparse-smpl-fit convert /path/to/skeletons.npy \
+  --profile /path/to/profile.yaml \
+  --gender neutral \
+  --output-dir prepared_sequences
+```
+
+Treat `<output-dir>/seq_<sequence>/segments.json` as the authoritative list of
+outputs. Rejected bad frames and source-time gaps can turn one input recording
+into several independent `segment_<index>/fit.npz` clips. In that case the
+command's JSON `output_path` is `null`; consumers must use `output_paths` or,
+preferably, each manifest entry's relative `output_path`. Do not concatenate
+the clips or infer one fixed filename.
+
+Resolve any requested parent frame through the manifest. The command rejects
+both omitted `rejected_frames` and frames retained with a per-clip bad-frame
+diagnosis; otherwise it returns the owning motion path and local frame index:
+
+```bash
+sparse-smpl-fit inspect bundle-frame \
+  prepared_sequences/seq_<sequence>/segments.json \
+  --frame-id <requested-frame-id>
+```
+
+Validate every listed clip before it enters a bundle:
+
+```bash
+sparse-smpl-fit inspect amass \
+  prepared_sequences/seq_<sequence>/segment_<index>/fit.npz
+```
+
+For a current positional conversion, the inspection summary's `fields` must
+include the core `times`, `mocap_framerate`, and `mocap_time_length` fields plus
+the parent-recording fields `source_capture_times`, `source_dataset_indices`,
+`source_start_time_seconds`, `source_start_dataset_index`, and
+`source_start_frame_id`; `source_timing_present` must be `true`. The summary
+also reports the source time and dataset-index range. `times` starts at zero
+within every emitted clip; `source_capture_times` preserves the positions of
+its frames in the unsplit camera or radar recording. A pre-existing NPZ without
+those parent-recording fields is stale and should be regenerated with the
+pinned release before bundle preparation.
+
+Bundle metadata should record the pinned SparseSMPLFit revision, profile and
+exact command, input provenance and license, manifest, and validator results.
+The generated archive is AMASS-style base SMPL, not strict AMASS SMPL-H/DMPL;
+see the [bundle preparation contract](BUNDLE_PREPARATION.md),
+[output contract](#output-contract), and
+[compatibility boundary](#compatibility-boundary).
+
 ## Required model and data assets
 
 Fitting commands use these default locations relative to the current working
@@ -365,6 +429,31 @@ All newly written pose archives use a validated, pickle-free AMASS-style
 | `world_up_axis` | scalar `z` (fixed AMASS world convention) |
 | `world_forward_axis` | scalar `-y` (fixed AMASS world convention) |
 
+### Base-SMPL pose layout and hierarchy
+
+For frame `t`, `poses[t]` is exactly 24 consecutive axis-angle rotation
+vectors. Joint `i` occupies `poses[t, 3*i:3*i+3]`. Joint 0 is the pelvis/root:
+its rotation is global in the archive's world frame. Every other block is a
+local joint rotation relative to the parent shown below. `trans[t]` is the
+pelvis/root's global translation and is not part of the 72 pose values.
+
+```text
+0 pelvis
+|-- 1 left_hip -- 4 left_knee -- 7 left_ankle -- 10 left_foot
+|-- 2 right_hip -- 5 right_knee -- 8 right_ankle -- 11 right_foot
+`-- 3 spine1 -- 6 spine2 -- 9 spine3
+    |-- 12 neck -- 15 head
+    |-- 13 left_collar -- 16 left_shoulder -- 18 left_elbow
+    |   `-- 20 left_wrist -- 22 left_hand
+    `-- 14 right_collar -- 17 right_shoulder -- 19 right_elbow
+        `-- 21 right_wrist -- 23 right_hand
+```
+
+The numeric labels are the serialized joint indices, not a depth-first order;
+the blocks are stored from index 0 through 23. Joints 22 and 23 rotate the
+base-SMPL model's terminal left- and right-hand segments as rigid units. There
+are no finger joints in this hierarchy.
+
 For `T` frames, `times = arange(T) / mocap_framerate`, so the final sample's
 timestamp is `times[-1] = (T - 1) / mocap_framerate`. The stored clip length is
 instead `mocap_time_length = T / mocap_framerate`, matching the AMASS/MoSh++
@@ -416,14 +505,19 @@ summary = validate_amass_smpl("/path/to/motion.npz")
 
 This is AMASS-style metadata around a 72-value **base-SMPL** pose, not strict
 AMASS SMPL-H/DMPL output. It has no articulated SMPL-H hands and no DMPL
-soft-tissue parameters. A strict SMPL-H/DMPL consumer may require a different
-pose layout, model files, and additional fields. Do not make such an archive by
-padding the 72-value pose with zeros; consumers must explicitly support base
-SMPL or perform a model-aware conversion. `times`, `world_up_axis`, and
-`world_forward_axis` are self-describing extensions. The positional-source
-timing fields described below are provenance extensions as well; they do not
-replace or alter any AMASS core field. AMASS consumers that ignore unknown NPZ
-fields can continue to use the standard core fields.
+soft-tissue parameters. In the common 156-value SMPL-H pose layout, the body
+portion ends after base-SMPL joint 21 (`right_wrist`) at 66 values, and the
+remaining 90 values describe 15 articulated joints per hand. Base-SMPL blocks
+22 and 23 instead rotate the two rigid terminal hand segments shown above, so
+they are not the first two SMPL-H finger rotations. Appending zeros to all 72
+base-SMPL values would therefore put rotations into the wrong SMPL-H joints.
+A strict SMPL-H/DMPL consumer may also require different model files and fields
+such as DMPL coefficients. It must explicitly support base SMPL or perform a
+model-aware conversion that handles the two pose spaces deliberately. `times`,
+`world_up_axis`, and `world_forward_axis` are self-describing extensions. The
+positional-source timing fields described below are provenance extensions as
+well; they do not replace or alter any AMASS core field. AMASS consumers that
+ignore unknown NPZ fields can continue to use the standard core fields.
 
 ## Output layout and diagnostics
 
@@ -592,6 +686,9 @@ and redistribution requirements in
 inputs, checkpoints, meshes, or fitted outputs.
 
 - [CHANGELOG.md](CHANGELOG.md): user-visible changes and release status;
+- [BUNDLE_PREPARATION.md](BUNDLE_PREPARATION.md): downstream conversion,
+  frame resolution/rejection, segmentation, validation, timing, and provenance
+  contract;
 - [CONTRIBUTING.md](CONTRIBUTING.md): development setup, testing, and change
   checks;
 - [LICENSE](LICENSE): GNU General Public License v3.0-only terms;

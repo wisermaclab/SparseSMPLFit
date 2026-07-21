@@ -267,6 +267,11 @@ def test_validate_amass_command_reports_timing(tmp_path, capsys):
         mocap_framerate=20.0,
         world_up_axis="z",
         world_forward_axis="-y",
+        source_capture_times=np.asarray([14.3, 14.35, 14.4]),
+        source_dataset_indices=np.asarray([81, 82, 83], dtype=np.int64),
+        source_start_time_seconds=np.asarray(14.3, dtype=np.float64),
+        source_start_dataset_index=np.asarray(81, dtype=np.int64),
+        source_start_frame_id=np.asarray("000145"),
     )
 
     assert main(["inspect", "amass", str(path)]) == 0
@@ -275,6 +280,12 @@ def test_validate_amass_command_reports_timing(tmp_path, capsys):
     assert payload["mocap_framerate"] == 20.0
     assert payload["duration_seconds"] == pytest.approx(0.15)
     assert payload["last_timestamp_seconds"] == pytest.approx(0.1)
+    assert payload["source_timing_present"] is True
+    assert payload["source_start_time_seconds"] == pytest.approx(14.3)
+    assert payload["source_end_time_seconds"] == pytest.approx(14.4)
+    assert payload["source_start_dataset_index"] == 81
+    assert payload["source_end_dataset_index"] == 83
+    assert payload["source_start_frame_id"] == "000145"
 
 
 def test_visualize_accepts_amass_archive_without_pose_fit_diagnostics(

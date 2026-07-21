@@ -7,11 +7,15 @@ Dataset material must not be committed to the source release either. The build
 manifest and artifact checker retain explicit denials for common asset paths
 and extensions as defense in depth.
 
-## One-time owner decisions
+## Repository and asset policy
 
-Before the first public release, confirm that the project and issue-tracker URLs
-in `pyproject.toml` are authoritative and that no dataset or generated research
-artifact is tracked by the release commit.
+The canonical public repository is
+<https://github.com/wisermaclab/SparseSMPLFit>. Its homepage, repository, and
+issue-tracker URLs are declared in `pyproject.toml` and checked in built wheel
+metadata by `scripts/check_distribution.py`.
+
+Before every release, confirm that no dataset or generated research artifact is
+tracked by the release commit.
 
 The project code is licensed under `GPL-3.0-only`; the tag workflow verifies
 that the license text and SPDX package metadata are present in both release

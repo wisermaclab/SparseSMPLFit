@@ -6,12 +6,29 @@ versioning for published distributions.
 
 ## [Unreleased]
 
+### Documentation
+
+- Added a stable downstream bundle-preparation contract that points to the
+  public SparseSMPLFit repository, pins the initial release commit, and defines
+  manifest-driven segment discovery, validation, provenance, and source-timing
+  requirements for AMASS-style base-SMPL sequences.
+
 ### Changed
 
 - CLI help now lists the bundled `cmu`, `mmradarpose`, `rtpose`, and `smpl`
   profiles and clarifies that custom YAML profile paths are also supported.
 - The visualization notebook can explicitly normalize a uniformly sampled,
   nonzero motion-time offset for playback without relaxing strict CLI loading.
+- `inspect amass` now validates the positional source-timing extension as an
+  all-or-nothing contract and reports the source time, dataset-index range, and
+  starting source frame for bundle consumers.
+
+### Added
+
+- A manifest-backed bundle frame resolver and `inspect bundle-frame` command.
+  Requests for parent-level rejected frames or per-segment diagnosed bad frames
+  fail explicitly; accepted requests return the owning NPZ, local index, and
+  both clip-local and source-capture timestamps.
 
 ## [0.1.0] - 2026-07-19
 

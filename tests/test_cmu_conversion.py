@@ -392,6 +392,53 @@ def test_amass_validator_rejects_incorrect_time_length(tmp_path):
         validate_amass_smpl(path)
 
 
+def test_amass_validator_rejects_incomplete_source_timing(tmp_path):
+    path = tmp_path / "partial_source_timing.npz"
+    write_amass_smpl(
+        path,
+        poses=np.zeros((2, 72)),
+        trans=np.zeros((2, 3)),
+        betas=np.zeros(10),
+        gender="neutral",
+        mocap_framerate=10.0,
+        world_up_axis="z",
+        world_forward_axis="-y",
+    )
+    with np.load(path, allow_pickle=False) as archive:
+        payload = {name: np.asarray(archive[name]) for name in archive.files}
+    payload["source_capture_times"] = np.asarray([4.2, 4.3])
+    np.savez_compressed(path, **payload)
+
+    with pytest.raises(ValueError, match="source timing extension is incomplete"):
+        validate_amass_smpl(path)
+
+
+def test_amass_validator_rejects_mismatched_source_timing_start(tmp_path):
+    path = tmp_path / "mismatched_source_timing.npz"
+    write_amass_smpl(
+        path,
+        poses=np.zeros((2, 72)),
+        trans=np.zeros((2, 3)),
+        betas=np.zeros(10),
+        gender="neutral",
+        mocap_framerate=10.0,
+        world_up_axis="z",
+        world_forward_axis="-y",
+        source_capture_times=np.asarray([4.2, 4.3]),
+        source_dataset_indices=np.asarray([42, 43], dtype=np.int64),
+        source_start_time_seconds=np.asarray(4.2, dtype=np.float64),
+        source_start_dataset_index=np.asarray(42, dtype=np.int64),
+        source_start_frame_id=np.asarray("000126"),
+    )
+    with np.load(path, allow_pickle=False) as archive:
+        payload = {name: np.asarray(archive[name]) for name in archive.files}
+    payload["source_start_time_seconds"] = np.asarray(0.0, dtype=np.float64)
+    np.savez_compressed(path, **payload)
+
+    with pytest.raises(ValueError, match=r"source_capture_times\[0\]"):
+        validate_amass_smpl(path)
+
+
 def test_y_up_conversion_requires_the_shaped_smpl_root_offset():
     with pytest.raises(ValueError, match="root_joint_offset is required"):
         convert_base_smpl_to_amass_world(

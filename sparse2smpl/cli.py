@@ -9,6 +9,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
 
 import numpy as np
 import yaml
@@ -51,6 +52,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate.add_argument("input", type=Path)
     validate.set_defaults(operation="validate-amass")
+
+    bundle_frame = inspect_subparsers.add_parser(
+        "bundle-frame",
+        help="resolve one requested parent frame to an accepted output segment",
+    )
+    bundle_frame.add_argument("manifest", type=Path)
+    bundle_frame_query = bundle_frame.add_mutually_exclusive_group(required=True)
+    bundle_frame_query.add_argument("--frame-id")
+    bundle_frame_query.add_argument("--source-frame-id")
+    bundle_frame_query.add_argument("--dataset-index", type=_nonnegative_int)
+    bundle_frame_query.add_argument("--selected-index", type=_nonnegative_int)
+    bundle_frame.set_defaults(operation="resolve-bundle-frame")
 
     generic_summary = inspect_subparsers.add_parser(
         "dataset",
@@ -262,6 +275,29 @@ def main(argv: list[str] | None = None) -> int:
         summary = validate_amass_smpl(args.input)
         summary["input"] = str(args.input)
         print(json.dumps(summary, indent=2, sort_keys=True))
+        return 0
+    if operation == "resolve-bundle-frame":
+        from .bundle import (
+            BundleFrameNotFoundError,
+            RejectedBundleFrameError,
+            resolve_bundle_frame,
+        )
+
+        try:
+            location = resolve_bundle_frame(
+                args.manifest,
+                frame_id=args.frame_id,
+                source_frame_id=args.source_frame_id,
+                dataset_index=args.dataset_index,
+                selected_index=args.selected_index,
+            )
+        except RejectedBundleFrameError as exc:
+            print(json.dumps(exc.as_dict(), indent=2, sort_keys=True), file=sys.stderr)
+            return 2
+        except BundleFrameNotFoundError as exc:
+            print(json.dumps(exc.as_dict(), indent=2, sort_keys=True), file=sys.stderr)
+            return 3
+        print(json.dumps(location.as_dict(), indent=2, sort_keys=True))
         return 0
     if operation == "summary":
         profile, dataset = _load_profile_dataset(args.profile, args.input)
@@ -513,6 +549,18 @@ def _positive_int(value: str) -> int:
         raise argparse.ArgumentTypeError("must be an integer") from exc
     if parsed <= 0:
         raise argparse.ArgumentTypeError("must be positive")
+    return parsed
+
+
+def _nonnegative_int(value: str) -> int:
+    """Parse a zero-based CLI index."""
+
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer") from exc
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be non-negative")
     return parsed
 
 
